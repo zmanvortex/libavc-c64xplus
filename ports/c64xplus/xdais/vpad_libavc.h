@@ -34,6 +34,10 @@ int vpad_libavc_reset(VpadLibavc *decoder);
 
 int vpad_libavc_flush(VpadLibavc *decoder);
 
+int vpad_libavc_get_version(VpadLibavc *decoder,
+                           char *buffer,
+                           size_t buffer_size);
+
 int vpad_libavc_destroy(VpadLibavc *decoder);
 
 #endif

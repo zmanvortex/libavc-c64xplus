@@ -317,7 +317,27 @@ static XDAS_Int32 control(IVIDDEC2_Handle handle,
             return XDM_EOK;
         }
 
-        case XDM_RESET:
+        case XDM_GETVERSION:
+        if(status->data.buf == NULL ||
+           status->data.bufSize <= 0)
+        {
+            XDM_SETUNSUPPORTEDPARAM(status->extendedError);
+            return XDM_EFAIL;
+        }
+
+        if(vpad_libavc_get_version(
+               &obj->decoder,
+               (char *)status->data.buf,
+               (size_t)status->data.bufSize) != 0)
+        {
+            XDM_SETUNSUPPORTEDPARAM(status->extendedError);
+            return XDM_EFAIL;
+        }
+
+        XDM_SETACCESSMODE_WRITE(status->data.accessMask);
+        return XDM_EOK;
+
+    case XDM_RESET:
         if(vpad_libavc_reset(&obj->decoder) != 0)
         {
             XDM_SETFATALERROR(status->extendedError);

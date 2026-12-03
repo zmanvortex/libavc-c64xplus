@@ -128,6 +128,42 @@ int vpad_libavc_flush(VpadLibavc *decoder)
     return 0;
 }
 
+int vpad_libavc_get_version(VpadLibavc *decoder,
+                           char *buffer,
+                           size_t buffer_size)
+{
+    ih264d_ctl_getversioninfo_ip_t ip;
+    ih264d_ctl_getversioninfo_op_t op;
+    IV_API_CALL_STATUS_T result;
+
+    if(decoder == NULL || decoder->handle == NULL ||
+       buffer == NULL || buffer_size == 0 ||
+       buffer_size > 0x7fffffffU)
+        return -1;
+
+    memset(&ip, 0, sizeof(ip));
+    memset(&op, 0, sizeof(op));
+
+    ip.s_ivd_ctl_getversioninfo_ip_t.u4_size = sizeof(ip);
+    ip.s_ivd_ctl_getversioninfo_ip_t.e_cmd = IVD_CMD_VIDEO_CTL;
+    ip.s_ivd_ctl_getversioninfo_ip_t.e_sub_cmd = IVD_CMD_CTL_GETVERSION;
+    ip.s_ivd_ctl_getversioninfo_ip_t.pv_version_buffer = buffer;
+    ip.s_ivd_ctl_getversioninfo_ip_t.u4_version_buffer_size =
+        (UWORD32)buffer_size;
+
+    op.s_ivd_ctl_getversioninfo_op_t.u4_size = sizeof(op);
+
+    result = ih264d_api_function(decoder->handle, &ip, &op);
+
+    decoder->last_error =
+        op.s_ivd_ctl_getversioninfo_op_t.u4_error_code;
+
+    if(result != IV_SUCCESS || decoder->last_error != 0)
+        return -1;
+
+    return 0;
+}
+
 int vpad_libavc_destroy(VpadLibavc *decoder)
 {
     ih264d_delete_ip_t ip;
