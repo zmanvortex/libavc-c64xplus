@@ -47,6 +47,51 @@ int vpad_libavc_destroy(VpadLibavc *decoder)
     return 0;
 }
 
+int vpad_libavc_configure(VpadLibavc *decoder,
+                         IVD_VIDEO_DECODE_MODE_T decode_mode,
+                         UWORD32 display_width,
+                         IVD_DISPLAY_FRAME_OUT_MODE_T output_mode)
+{
+    ih264d_ctl_set_config_ip_t config_ip;
+    ih264d_ctl_set_config_op_t config_op;
+
+    if(decoder == NULL || decoder->handle == NULL)
+        return -1;
+
+    memset(&config_ip, 0, sizeof(config_ip));
+    memset(&config_op, 0, sizeof(config_op));
+
+    config_ip.s_ivd_ctl_set_config_ip_t.u4_size =
+        sizeof(config_ip);
+    config_ip.s_ivd_ctl_set_config_ip_t.e_cmd =
+        IVD_CMD_VIDEO_CTL;
+    config_ip.s_ivd_ctl_set_config_ip_t.e_sub_cmd =
+        IVD_CMD_CTL_SETPARAMS;
+    config_ip.s_ivd_ctl_set_config_ip_t.e_vid_dec_mode =
+        decode_mode;
+    config_ip.s_ivd_ctl_set_config_ip_t.u4_disp_wd =
+        display_width;
+    config_ip.s_ivd_ctl_set_config_ip_t.e_frm_skip_mode =
+        IVD_SKIP_NONE;
+    config_ip.s_ivd_ctl_set_config_ip_t.e_frm_out_mode =
+        output_mode;
+
+    config_op.s_ivd_ctl_set_config_op_t.u4_size =
+        sizeof(config_op);
+
+    if(ih264d_api_function(decoder->handle,
+                          &config_ip, &config_op) != IV_SUCCESS)
+    {
+        decoder->last_error =
+            config_op.s_ivd_ctl_set_config_op_t.u4_error_code;
+        return -1;
+    }
+
+    decoder->last_error = 0;
+
+    return 0;
+}
+
 int vpad_libavc_create(VpadLibavc *decoder,
                        void *memory,
                        size_t memory_size)
@@ -56,9 +101,6 @@ int vpad_libavc_create(VpadLibavc *decoder,
 
     ih264d_ctl_set_num_cores_ip_t cores_ip;
     ih264d_ctl_set_num_cores_op_t cores_op;
-
-    ih264d_ctl_set_config_ip_t config_ip;
-    ih264d_ctl_set_config_op_t config_op;
 
     UWORD32 saved_error;
     int cleanup_result;
@@ -128,33 +170,11 @@ int vpad_libavc_create(VpadLibavc *decoder,
 
     /* Decode complete frames and preserve display order. */
 
-    memset(&config_ip, 0, sizeof(config_ip));
-    memset(&config_op, 0, sizeof(config_op));
-
-    config_ip.s_ivd_ctl_set_config_ip_t.u4_size =
-        sizeof(config_ip);
-    config_ip.s_ivd_ctl_set_config_ip_t.e_cmd =
-        IVD_CMD_VIDEO_CTL;
-    config_ip.s_ivd_ctl_set_config_ip_t.e_sub_cmd =
-        IVD_CMD_CTL_SETPARAMS;
-    config_ip.s_ivd_ctl_set_config_ip_t.e_vid_dec_mode =
-        IVD_DECODE_FRAME;
-    config_ip.s_ivd_ctl_set_config_ip_t.u4_disp_wd = 0;
-    config_ip.s_ivd_ctl_set_config_ip_t.e_frm_skip_mode =
-        IVD_SKIP_NONE;
-    config_ip.s_ivd_ctl_set_config_ip_t.e_frm_out_mode =
-        IVD_DISPLAY_FRAME_OUT;
-
-    config_op.s_ivd_ctl_set_config_op_t.u4_size =
-        sizeof(config_op);
-
-    if(ih264d_api_function(decoder->handle,
-                          &config_ip, &config_op) != IV_SUCCESS)
-    {
-        decoder->last_error =
-            config_op.s_ivd_ctl_set_config_op_t.u4_error_code;
+    if(vpad_libavc_configure(decoder,
+                            IVD_DECODE_FRAME,
+                            0,
+                            IVD_DISPLAY_FRAME_OUT) != 0)
         goto fail;
-    }
 
     decoder->last_error = 0;
 
