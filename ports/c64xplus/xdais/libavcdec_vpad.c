@@ -50,6 +50,27 @@ static int validate_params(const IVIDDEC2_Params *params)
     return 1;
 }
 
+static int validate_dynamic_params(
+    const IVIDDEC2_DynamicParams *params)
+{
+    if(params == NULL ||
+       params->size != sizeof(IVIDDEC2_DynamicParams))
+        return 0;
+
+    if(params->decodeHeader != XDM_DECODE_AU ||
+       params->displayWidth != 0 ||
+       params->frameSkipMode != IVIDEO_NO_SKIP ||
+       params->frameOrder != IVIDDEC2_DISPLAY_ORDER ||
+       params->mbDataFlag != XDAS_FALSE)
+        return 0;
+
+    if(params->newFrameFlag != XDAS_TRUE &&
+       params->newFrameFlag != XDAS_FALSE)
+        return 0;
+
+    return 1;
+}
+
 static size_t get_pool_size(const IVIDDEC2_Params *params)
 {
     if(params->maxWidth <= 320 &&
@@ -193,12 +214,55 @@ static XDAS_Int32 control(IVIDDEC2_Handle handle,
                           IVIDDEC2_DynamicParams *params,
                           IVIDDEC2_Status *status)
 {
-    (void)handle;
-    (void)cmd;
-    (void)params;
-    (void)status;
+    LIBAVCDEC_VPAD_Obj *obj;
+    const IVIDDEC2_DynamicParams *requested;
 
-    return IVIDDEC2_EFAIL;
+    if(status == NULL ||
+       status->size != sizeof(IVIDDEC2_Status))
+        return XDM_EFAIL;
+
+    status->extendedError = 0;
+
+    obj = (LIBAVCDEC_VPAD_Obj *)handle;
+
+    if(obj == NULL || !obj->initialized)
+    {
+        XDM_SETFATALERROR(status->extendedError);
+        return XDM_EFAIL;
+    }
+
+    switch(cmd)
+    {
+        case XDM_SETPARAMS:
+            requested = params;
+            break;
+
+        case XDM_SETDEFAULT:
+            requested = &default_dynamic_params;
+            break;
+
+        default:
+            return XDM_EUNSUPPORTED;
+    }
+
+    if(!validate_dynamic_params(requested))
+    {
+        XDM_SETUNSUPPORTEDPARAM(status->extendedError);
+        return XDM_EFAIL;
+    }
+
+    if(vpad_libavc_configure(&obj->decoder,
+                             IVD_DECODE_FRAME,
+                             0,
+                             IVD_DISPLAY_FRAME_OUT) != 0)
+    {
+        XDM_SETFATALERROR(status->extendedError);
+        return XDM_EFAIL;
+    }
+
+    obj->dynamic_params = *requested;
+
+    return XDM_EOK;
 }
 
 #define LIBAVCDEC_VPAD_IALGFXNS \
