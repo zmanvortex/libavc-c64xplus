@@ -30,6 +30,10 @@ int vpad_libavc_get_buf_info(
     VpadLibavc *decoder,
     ih264d_ctl_getbufinfo_op_t *info);
 
+int vpad_libavc_reset(VpadLibavc *decoder);
+
+int vpad_libavc_flush(VpadLibavc *decoder);
+
 int vpad_libavc_destroy(VpadLibavc *decoder);
 
 #endif

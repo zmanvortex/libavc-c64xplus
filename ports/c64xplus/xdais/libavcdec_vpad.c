@@ -317,7 +317,30 @@ static XDAS_Int32 control(IVIDDEC2_Handle handle,
             return XDM_EOK;
         }
 
-        case XDM_SETPARAMS:
+        case XDM_RESET:
+        if(vpad_libavc_reset(&obj->decoder) != 0)
+        {
+            XDM_SETFATALERROR(status->extendedError);
+            return XDM_EFAIL;
+        }
+
+        obj->flushing = XDAS_FALSE;
+        return XDM_EOK;
+
+    case XDM_FLUSH:
+        if(obj->flushing)
+            return XDM_EOK;
+
+        if(vpad_libavc_flush(&obj->decoder) != 0)
+        {
+            XDM_SETFATALERROR(status->extendedError);
+            return XDM_EFAIL;
+        }
+
+        obj->flushing = XDAS_TRUE;
+        return XDM_EOK;
+
+    case XDM_SETPARAMS:
             requested = params;
             break;
 

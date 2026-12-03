@@ -1,0 +1,215 @@
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "libavcdec_vpad.h"
+
+static IVIDDEC2_Fxns *fxns = &LIBAVCDEC_VPAD_IVIDDEC2;
+
+static void assert_params_equal(
+    const IVIDDEC2_DynamicParams *a,
+    const IVIDDEC2_DynamicParams *b)
+{
+    assert(a->size == b->size);
+    assert(a->decodeHeader == b->decodeHeader);
+    assert(a->displayWidth == b->displayWidth);
+    assert(a->frameSkipMode == b->frameSkipMode);
+    assert(a->frameOrder == b->frameOrder);
+    assert(a->newFrameFlag == b->newFrameFlag);
+    assert(a->mbDataFlag == b->mbDataFlag);
+}
+
+int main(void)
+{
+    IALG_MemRec records[2];
+    IALG_MemRec returned[2];
+    IALG_Handle handle;
+    LIBAVCDEC_VPAD_Obj *obj;
+    IVIDDEC2_DynamicParams defaults;
+    IVIDDEC2_DynamicParams params;
+    IVIDDEC2_Status status;
+    size_t initial_used;
+    size_t initial_allocations;
+    int i;
+
+    memset(records, 0, sizeof(records));
+
+    assert(fxns->ialg.algAlloc(
+        NULL, NULL, records) == 2);
+
+    for(i = 0; i < 2; i++)
+    {
+        assert(posix_memalign(&records[i].base,
+                              records[i].alignment,
+                              records[i].size) == 0);
+    }
+
+    memset(records[0].base, 0, records[0].size);
+
+    handle = (IALG_Handle)records[0].base;
+    handle->fxns = &fxns->ialg;
+
+    assert(fxns->ialg.algInit(
+        handle, records, NULL, NULL) == IALG_EOK);
+
+    obj = (LIBAVCDEC_VPAD_Obj *)handle;
+
+    defaults = obj->dynamic_params;
+    initial_used = obj->decoder.pool.used;
+    initial_allocations = obj->decoder.pool.total_allocations;
+
+    memset(&status, 0, sizeof(status));
+    status.size = sizeof(status);
+
+    params = defaults;
+    params.newFrameFlag = XDAS_FALSE;
+
+    assert(fxns->control(
+        (IVIDDEC2_Handle)obj,
+        XDM_SETPARAMS, &params, &status) == XDM_EOK);
+
+    assert(obj->flushing == XDAS_FALSE);
+
+    for(i = 0; i < 1000; i++)
+    {
+        status.extendedError = -1;
+
+        assert(fxns->control(
+            (IVIDDEC2_Handle)obj,
+            XDM_FLUSH, NULL, &status) == XDM_EOK);
+
+        assert(status.extendedError == 0);
+        assert(obj->flushing == XDAS_TRUE);
+        assert_params_equal(&obj->dynamic_params, &params);
+
+        assert(fxns->control(
+            (IVIDDEC2_Handle)obj,
+            XDM_FLUSH, NULL, &status) == XDM_EOK);
+
+        assert(status.extendedError == 0);
+        assert(obj->flushing == XDAS_TRUE);
+
+        assert(fxns->control(
+            (IVIDDEC2_Handle)obj,
+            XDM_RESET, NULL, &status) == XDM_EOK);
+
+        assert(status.extendedError == 0);
+        assert(obj->flushing == XDAS_FALSE);
+        assert_params_equal(&obj->dynamic_params, &params);
+
+        assert(fxns->control(
+            (IVIDDEC2_Handle)obj,
+            XDM_RESET, NULL, &status) == XDM_EOK);
+
+        assert(status.extendedError == 0);
+        assert(obj->flushing == XDAS_FALSE);
+        assert_params_equal(&obj->dynamic_params, &params);
+
+        assert(obj->initialized == XDAS_TRUE);
+        assert(obj->decoder.handle != NULL);
+        assert(obj->decoder.last_error == 0);
+        assert(obj->decoder.pool.used == initial_used);
+        assert(obj->decoder.pool.total_allocations ==
+               initial_allocations);
+        assert(obj->decoder.pool.active_allocations == 31);
+        assert(obj->decoder.pool.failed_allocations == 0);
+        assert(obj->decoder.pool.invalid_frees == 0);
+        assert(vpad_pool_validate(&obj->decoder.pool) == 0);
+    }
+
+    puts("PASS: FLUSH before first picture");
+    puts("PASS: Repeated FLUSH calls");
+    puts("PASS: RESET clears flushing flag");
+    puts("PASS: Repeated RESET calls");
+    puts("PASS: Dynamic parameters preserved");
+    puts("PASS: 4000 RESET and FLUSH control calls");
+    puts("PASS: No additional memory allocations");
+
+    assert(fxns->control(
+        (IVIDDEC2_Handle)obj,
+        XDM_FLUSH, NULL, NULL) == XDM_EFAIL);
+
+    assert(fxns->control(
+        (IVIDDEC2_Handle)obj,
+        XDM_RESET, NULL, NULL) == XDM_EFAIL);
+
+    status.size = 0;
+
+    assert(fxns->control(
+        (IVIDDEC2_Handle)obj,
+        XDM_FLUSH, NULL, &status) == XDM_EFAIL);
+
+    assert(fxns->control(
+        (IVIDDEC2_Handle)obj,
+        XDM_RESET, NULL, &status) == XDM_EFAIL);
+
+    status.size = sizeof(status);
+
+    assert(fxns->control(
+        NULL, XDM_FLUSH, NULL, &status) == XDM_EFAIL);
+
+    assert(XDM_ISFATALERROR(status.extendedError));
+
+    assert(fxns->control(
+        NULL, XDM_RESET, NULL, &status) == XDM_EFAIL);
+
+    assert(XDM_ISFATALERROR(status.extendedError));
+
+    assert(obj->flushing == XDAS_FALSE);
+    assert_params_equal(&obj->dynamic_params, &params);
+
+    puts("PASS: Invalid RESET and FLUSH arguments");
+
+    assert(fxns->control(
+        (IVIDDEC2_Handle)obj,
+        XDM_FLUSH, NULL, &status) == XDM_EOK);
+
+    assert(obj->flushing == XDAS_TRUE);
+
+    memset(returned, 0, sizeof(returned));
+
+    assert(fxns->ialg.algFree(handle, returned) == 2);
+
+    assert(obj->initialized == XDAS_FALSE);
+    assert(obj->flushing == XDAS_FALSE);
+    assert(obj->decoder.handle == NULL);
+    assert(obj->decoder.pool.used == 0);
+    assert(obj->decoder.pool.active_allocations == 0);
+    assert(obj->decoder.pool.invalid_frees == 0);
+    assert(vpad_pool_validate(&obj->decoder.pool) == 0);
+
+    assert(vpad_pool_available(&obj->decoder.pool) ==
+           records[1].size - VPAD_POOL_ALIGNMENT);
+
+    assert(fxns->control(
+        (IVIDDEC2_Handle)obj,
+        XDM_RESET, NULL, &status) == XDM_EFAIL);
+
+    assert(XDM_ISFATALERROR(status.extendedError));
+
+    assert(fxns->control(
+        (IVIDDEC2_Handle)obj,
+        XDM_FLUSH, NULL, &status) == XDM_EFAIL);
+
+    assert(XDM_ISFATALERROR(status.extendedError));
+
+    printf("PASS: Control rejected after destruction\n");
+
+    for(i = 0; i < 2; i++)
+    {
+        assert(returned[i].base == records[i].base);
+        assert(returned[i].size == records[i].size);
+        assert(returned[i].alignment == records[i].alignment);
+        assert(returned[i].space == records[i].space);
+        assert(returned[i].attrs == records[i].attrs);
+    }
+
+    free(records[1].base);
+    free(records[0].base);
+
+    printf("PASS: Complete memory recovery\n");
+    printf("PASS: All XDAIS RESET and FLUSH tests\n");
+
+    return 0;
+}
