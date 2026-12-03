@@ -1,5 +1,6 @@
 #include <string.h>
 #include "libavcdec_vpad.h"
+#include "ih264d_error_handler.h"
 
 static const IVIDDEC2_Params default_params =
 {
@@ -203,17 +204,308 @@ static Int algFree(IALG_Handle handle,
     return LIBAVCDEC_VPAD_MEMRECS;
 }
 
+/*
+ * Translate native libavc error flags into legacy XDM flags.
+ * Native codec-specific details remain in decoder.last_error.
+ */
+static XDAS_Int32 translate_decode_error(UWORD32 native_error)
+{
+    XDAS_Int32 error = 0;
+    UWORD32 detail = native_error & 0xffU;
+
+    if(native_error & (1U << IVD_APPLIEDCONCEALMENT))
+        XDM_SETAPPLIEDCONCEALMENT(error);
+
+    if(native_error & (1U << IVD_INSUFFICIENTDATA))
+        XDM_SETINSUFFICIENTDATA(error);
+
+    if(native_error & (1U << IVD_CORRUPTEDDATA))
+        XDM_SETCORRUPTEDDATA(error);
+
+    if(native_error & (1U << IVD_CORRUPTEDHEADER))
+        XDM_SETCORRUPTEDHEADER(error);
+
+    if(native_error & (1U << IVD_UNSUPPORTEDINPUT))
+        XDM_SETUNSUPPORTEDINPUT(error);
+
+    if(native_error & (1U << IVD_UNSUPPORTEDPARAM))
+        XDM_SETUNSUPPORTEDPARAM(error);
+
+    if(native_error & (1U << IVD_FATALERROR))
+        XDM_SETFATALERROR(error);
+
+    if(native_error & (1U << IVD_INVALID_BITSTREAM))
+        XDM_SETCORRUPTEDDATA(error);
+
+    if(native_error & (1U << IVD_INCOMPLETE_BITSTREAM))
+        XDM_SETINSUFFICIENTDATA(error);
+
+    /*
+     * Resolution changes are not currently supported by
+     * the VPAD XDAIS wrapper.
+     */
+    if(detail == IVD_RES_CHANGED ||
+       detail == IVD_STREAM_WIDTH_HEIGHT_NOT_SUPPORTED)
+    {
+        XDM_SETUNSUPPORTEDINPUT(error);
+        XDM_SETFATALERROR(error);
+    }
+
+    if(detail == IVD_MEM_ALLOC_FAILED)
+        XDM_SETFATALERROR(error);
+
+    /*
+     * Missing Annex B start code is a compressed
+     * bitstream error, not an internal decoder failure.
+     */
+    if(detail == ERROR_START_CODE_NOT_FOUND)
+        XDM_SETCORRUPTEDDATA(error);
+
+    /*
+     * Unknown failures must not be silently classified
+     * as recoverable.
+     */
+    if(error == 0)
+        XDM_SETFATALERROR(error);
+
+    return error;
+}
+
 static XDAS_Int32 process(IVIDDEC2_Handle handle,
                           XDM1_BufDesc *inBufs,
                           XDM_BufDesc *outBufs,
                           IVIDDEC2_InArgs *inArgs,
                           IVIDDEC2_OutArgs *outArgs)
 {
-    (void)handle;
-    (void)inBufs;
-    (void)outBufs;
-    (void)inArgs;
-    (void)outArgs;
+    LIBAVCDEC_VPAD_Obj *obj =
+        (LIBAVCDEC_VPAD_Obj *)handle;
+    XDAS_Int32 required_output_size;
+    ih264d_video_decode_ip_t ip;
+    ih264d_video_decode_op_t op;
+    ivd_video_decode_ip_t *native_in =
+        &ip.s_ivd_video_decode_ip_t;
+    ivd_video_decode_op_t *native_out =
+        &op.s_ivd_video_decode_op_t;
+    IV_API_CALL_STATUS_T result;
+
+
+    /* Do not access an invalid output argument structure. */
+    if(outArgs == NULL ||
+       outArgs->size != sizeof(*outArgs))
+        return IVIDDEC2_EFAIL;
+
+    /* Initialize every output field and preserve the size. */
+    memset(outArgs, 0, sizeof(*outArgs));
+    outArgs->size = sizeof(*outArgs);
+    outArgs->outBufsInUseFlag = XDAS_FALSE;
+
+    if(obj == NULL ||
+       obj->initialized != XDAS_TRUE ||
+       obj->decoder.handle == NULL)
+        goto invalid_arguments;
+
+    if(inArgs == NULL ||
+       inArgs->size != sizeof(*inArgs))
+        goto invalid_arguments;
+
+    if(inArgs->inputID <= 0 ||
+       inArgs->numBytes < 0)
+        goto invalid_arguments;
+
+    if(inArgs->numBytes == 0)
+    {
+        /* Zero-byte calls are reserved for delayed frame draining. */
+        if(obj->flushing != XDAS_TRUE)
+            goto invalid_arguments;
+    }
+    else
+    {
+        /* RESET is required before accepting input after FLUSH. */
+        if(obj->flushing == XDAS_TRUE)
+            goto invalid_arguments;
+
+        if(inBufs == NULL ||
+           inBufs->numBufs != 1 ||
+           inBufs->descs[0].buf == NULL ||
+           inBufs->descs[0].bufSize <= 0 ||
+           inArgs->numBytes > inBufs->descs[0].bufSize)
+            goto invalid_arguments;
+    }
+
+    required_output_size =
+        obj->params.maxWidth * obj->params.maxHeight * 2;
+
+    if(outBufs == NULL ||
+       outBufs->numBufs != 1 ||
+       outBufs->bufs == NULL ||
+       outBufs->bufSizes == NULL ||
+       outBufs->bufs[0] == NULL ||
+       outBufs->bufSizes[0] < required_output_size)
+        goto invalid_arguments;
+
+    memset(&ip, 0, sizeof(ip));
+    memset(&op, 0, sizeof(op));
+
+    native_in->u4_size = sizeof(ip);
+    native_in->e_cmd = IVD_CMD_VIDEO_DECODE;
+    native_in->u4_ts = (UWORD32)inArgs->inputID;
+    native_in->u4_num_Bytes = (UWORD32)inArgs->numBytes;
+
+    if(inArgs->numBytes > 0)
+    {
+        native_in->pv_stream_buffer =
+            inBufs->descs[0].buf;
+
+        XDM_SETACCESSMODE_READ(
+            inBufs->descs[0].accessMask);
+    }
+
+    native_in->s_out_buffer.u4_num_bufs = 1;
+    native_in->s_out_buffer.pu1_bufs[0] =
+        (UWORD8 *)outBufs->bufs[0];
+
+    native_in->s_out_buffer.u4_min_out_buf_size[0] =
+        (UWORD32)outBufs->bufSizes[0];
+
+    native_out->u4_size = sizeof(op);
+
+    result = ih264d_api_function(
+        obj->decoder.handle, &ip, &op);
+
+    obj->decoder.last_error = native_out->u4_error_code;
+
+    /* The native decoder never retains caller output buffers. */
+    outArgs->freeBufID[0] = inArgs->inputID;
+
+    if(native_out->u4_num_bytes_consumed >
+       (UWORD32)inArgs->numBytes)
+    {
+        XDM_SETFATALERROR(
+            outArgs->decodedBufs.extendedError);
+
+        return IVIDDEC2_EFAIL;
+    }
+
+    outArgs->bytesConsumed =
+        (XDAS_Int32)native_out->u4_num_bytes_consumed;
+
+    /*
+     * Native FLUSH exhaustion is normal completion,
+     * not a decoding failure.
+     */
+    if(obj->flushing == XDAS_TRUE &&
+       inArgs->numBytes == 0 &&
+       result == IV_FAIL &&
+       native_out->u4_error_code == 0 &&
+       native_out->u4_output_present == 0 &&
+       native_out->u4_frame_decoded_flag == 0 &&
+       native_out->u4_num_bytes_consumed == 0)
+    {
+        outArgs->decodedBufs.frameType = IVIDEO_NA_FRAME;
+        outArgs->decodedBufs.frameStatus =
+            IVIDEO_FRAME_NOTAVAILABLE;
+
+        return IVIDDEC2_EOK;
+    }
+
+    /*
+     * Preserve native error details and translate the
+     * generic error categories into legacy XDM flags.
+     * Do not expose output pictures from failed calls.
+     */
+    if(result != IV_SUCCESS ||
+       native_out->u4_error_code != 0)
+    {
+        outArgs->decodedBufs.extendedError =
+            translate_decode_error(native_out->u4_error_code);
+
+        outArgs->decodedBufs.frameType = IVIDEO_NA_FRAME;
+        outArgs->decodedBufs.frameStatus =
+            IVIDEO_FRAME_NOTAVAILABLE;
+
+        return IVIDDEC2_EFAIL;
+    }
+
+    if(native_out->u4_output_present)
+    {
+        iv_yuv_buf_t *frame =
+            &native_out->s_disp_frm_buf;
+
+        IVIDEO1_BufDesc *display =
+            &outArgs->displayBufs[0];
+
+        UWORD32 pitch;
+        UWORD32 frame_size;
+
+        /*
+         * Validate the returned native frame before
+         * exposing its descriptor to the application.
+         */
+        if(native_out->e_output_format != IV_YUV_422ILE ||
+           frame->pv_y_buf != outBufs->bufs[0] ||
+           frame->u4_y_wd == 0 ||
+           frame->u4_y_ht == 0 ||
+           frame->u4_y_wd > (UWORD32)obj->params.maxWidth ||
+           frame->u4_y_ht > (UWORD32)obj->params.maxHeight ||
+           frame->u4_y_strd != frame->u4_y_wd ||
+           (frame->u4_y_wd & 1U) ||
+           (frame->u4_y_ht & 1U) ||
+           !native_out->u4_progressive_frame_flag)
+        {
+            XDM_SETFATALERROR(
+                outArgs->decodedBufs.extendedError);
+
+            return IVIDDEC2_EFAIL;
+        }
+
+        pitch = frame->u4_y_strd * 2U;
+        frame_size = pitch * frame->u4_y_ht;
+
+        if(frame_size > (UWORD32)outBufs->bufSizes[0])
+        {
+            XDM_SETFATALERROR(
+                outArgs->decodedBufs.extendedError);
+
+            return IVIDDEC2_EFAIL;
+        }
+
+        display->numBufs = 1;
+        display->frameWidth = (XDAS_Int32)frame->u4_y_wd;
+        display->frameHeight = (XDAS_Int32)frame->u4_y_ht;
+        display->framePitch = (XDAS_Int32)pitch;
+
+        display->bufDesc[0].buf = outBufs->bufs[0];
+        display->bufDesc[0].bufSize = (XDAS_Int32)frame_size;
+
+        XDM_SETACCESSMODE_WRITE(
+            display->bufDesc[0].accessMask);
+
+        display->frameType = IVIDEO_NA_FRAME;
+        display->frameStatus = IVIDEO_FRAME_NOERROR;
+        display->contentType = IVIDEO_PROGRESSIVE;
+        display->chromaFormat = XDM_YUV_422ILE;
+
+        /*
+         * The displayed picture is copied into the current
+         * caller-owned buffer, regardless of picture reordering.
+         */
+        outArgs->outputID[0] = inArgs->inputID;
+    }
+
+    /*
+     * Native reference pictures remain internal.
+     * No separate caller-owned decoded picture is available.
+     */
+    outArgs->decodedBufs.frameType = IVIDEO_NA_FRAME;
+    outArgs->decodedBufs.frameStatus =
+        IVIDEO_FRAME_NOTAVAILABLE;
+
+    return IVIDDEC2_EOK;
+
+invalid_arguments:
+
+    XDM_SETUNSUPPORTEDPARAM(outArgs->decodedBufs.extendedError);
+    XDM_SETFATALERROR(outArgs->decodedBufs.extendedError);
 
     return IVIDDEC2_EFAIL;
 }
