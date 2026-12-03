@@ -22,6 +22,14 @@ int vpad_libavc_configure(VpadLibavc *decoder,
                          UWORD32 display_width,
                          IVD_DISPLAY_FRAME_OUT_MODE_T output_mode);
 
+int vpad_libavc_get_status(
+    VpadLibavc *decoder,
+    ih264d_ctl_getstatus_op_t *status);
+
+int vpad_libavc_get_buf_info(
+    VpadLibavc *decoder,
+    ih264d_ctl_getbufinfo_op_t *info);
+
 int vpad_libavc_destroy(VpadLibavc *decoder);
 
 #endif

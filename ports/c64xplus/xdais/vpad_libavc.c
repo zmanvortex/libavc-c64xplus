@@ -11,6 +11,64 @@ static int pool_is_empty(const VpadMemPool *pool)
                pool->capacity - VPAD_POOL_ALIGNMENT;
 }
 
+int vpad_libavc_get_status(
+    VpadLibavc *decoder,
+    ih264d_ctl_getstatus_op_t *status)
+{
+    ih264d_ctl_getstatus_ip_t ip;
+
+    if(decoder == NULL || decoder->handle == NULL || status == NULL)
+        return -1;
+
+    memset(&ip, 0, sizeof(ip));
+    memset(status, 0, sizeof(*status));
+
+    ip.s_ivd_ctl_getstatus_ip_t.u4_size = sizeof(ip);
+    ip.s_ivd_ctl_getstatus_ip_t.e_cmd = IVD_CMD_VIDEO_CTL;
+    ip.s_ivd_ctl_getstatus_ip_t.e_sub_cmd = IVD_CMD_CTL_GETPARAMS;
+
+    status->s_ivd_ctl_getstatus_op_t.u4_size = sizeof(*status);
+
+    if(ih264d_api_function(decoder->handle, &ip, status) != IV_SUCCESS)
+    {
+        decoder->last_error =
+            status->s_ivd_ctl_getstatus_op_t.u4_error_code;
+        return -1;
+    }
+
+    decoder->last_error = 0;
+    return 0;
+}
+
+int vpad_libavc_get_buf_info(
+    VpadLibavc *decoder,
+    ih264d_ctl_getbufinfo_op_t *info)
+{
+    ih264d_ctl_getbufinfo_ip_t ip;
+
+    if(decoder == NULL || decoder->handle == NULL || info == NULL)
+        return -1;
+
+    memset(&ip, 0, sizeof(ip));
+    memset(info, 0, sizeof(*info));
+
+    ip.s_ivd_ctl_getbufinfo_ip_t.u4_size = sizeof(ip);
+    ip.s_ivd_ctl_getbufinfo_ip_t.e_cmd = IVD_CMD_VIDEO_CTL;
+    ip.s_ivd_ctl_getbufinfo_ip_t.e_sub_cmd = IVD_CMD_CTL_GETBUFINFO;
+
+    info->s_ivd_ctl_getbufinfo_op_t.u4_size = sizeof(*info);
+
+    if(ih264d_api_function(decoder->handle, &ip, info) != IV_SUCCESS)
+    {
+        decoder->last_error =
+            info->s_ivd_ctl_getbufinfo_op_t.u4_error_code;
+        return -1;
+    }
+
+    decoder->last_error = 0;
+    return 0;
+}
+
 int vpad_libavc_destroy(VpadLibavc *decoder)
 {
     ih264d_delete_ip_t ip;

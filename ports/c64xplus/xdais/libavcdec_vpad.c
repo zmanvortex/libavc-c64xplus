@@ -1,3 +1,4 @@
+#include <string.h>
 #include "libavcdec_vpad.h"
 
 static const IVIDDEC2_Params default_params =
@@ -209,6 +210,27 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
     return IVIDDEC2_EFAIL;
 }
 
+static void get_buffer_requirements(
+    const LIBAVCDEC_VPAD_Obj *obj,
+    XDM_AlgBufInfo *info)
+{
+    XDAS_Int32 pixels;
+    XDAS_Int32 input_size;
+
+    pixels = obj->params.maxWidth * obj->params.maxHeight;
+    input_size = pixels * 3 / 2;
+
+    if(input_size < 256000)
+        input_size = 256000;
+
+    memset(info, 0, sizeof(*info));
+
+    info->minNumInBufs = 1;
+    info->minNumOutBufs = 1;
+    info->minInBufSize[0] = input_size;
+    info->minOutBufSize[0] = pixels * 2;
+}
+
 static XDAS_Int32 control(IVIDDEC2_Handle handle,
                           IVIDDEC2_Cmd cmd,
                           IVIDDEC2_DynamicParams *params,
@@ -233,6 +255,68 @@ static XDAS_Int32 control(IVIDDEC2_Handle handle,
 
     switch(cmd)
     {
+        case XDM_GETBUFINFO:
+        {
+            ih264d_ctl_getbufinfo_op_t info;
+
+            if(vpad_libavc_get_buf_info(&obj->decoder, &info) != 0)
+            {
+                XDM_SETFATALERROR(status->extendedError);
+                return XDM_EFAIL;
+            }
+
+            status->maxNumDisplayBufs = 1;
+            get_buffer_requirements(obj, &status->bufInfo);
+
+            return XDM_EOK;
+        }
+
+        case XDM_GETSTATUS:
+        {
+            ih264d_ctl_getstatus_op_t native_status;
+            ivd_ctl_getstatus_op_t *native;
+
+            if(vpad_libavc_get_status(&obj->decoder,
+                                      &native_status) != 0)
+            {
+                XDM_SETFATALERROR(status->extendedError);
+                return XDM_EFAIL;
+            }
+
+            native = &native_status.s_ivd_ctl_getstatus_op_t;
+
+            status->maxNumDisplayBufs = 1;
+            status->outputWidth = native->u4_pic_wd;
+            status->outputHeight = native->u4_pic_ht;
+            status->frameRate = 0;
+            status->bitRate = 0;
+            status->outputChromaFormat = XDM_YUV_422ILE;
+
+            switch(native->e_content_type)
+            {
+                case IV_INTERLACED:
+                case IV_INTERLACED_FRAME:
+                    status->contentType = IVIDEO_INTERLACED;
+                    break;
+
+                case IV_INTERLACED_TOPFIELD:
+                    status->contentType = IVIDEO_INTERLACED_TOPFIELD;
+                    break;
+
+                case IV_INTERLACED_BOTTOMFIELD:
+                    status->contentType = IVIDEO_INTERLACED_BOTTOMFIELD;
+                    break;
+
+                default:
+                    status->contentType = IVIDEO_PROGRESSIVE;
+                    break;
+            }
+
+            get_buffer_requirements(obj, &status->bufInfo);
+
+            return XDM_EOK;
+        }
+
         case XDM_SETPARAMS:
             requested = params;
             break;
