@@ -777,6 +777,11 @@ typedef struct _DecStruct
 
     UWORD16 u2_pic_wd; /** Width of the picture being decoded */
     UWORD16 u2_pic_ht; /** Height of the picture being decoded */
+
+#ifdef LIBAVC_C64XPLUS
+    UWORD16 u2_vpad_max_width;
+    UWORD16 u2_vpad_max_height;
+#endif
     UWORD32 u4_total_mbs; /** Total MBs in the picture being decoded */
 
     UWORD8 u1_first_slice_in_stream;

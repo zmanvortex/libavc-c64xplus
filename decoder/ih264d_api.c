@@ -1575,6 +1575,12 @@ WORD32 ih264d_allocate_static_bufs(iv_obj_t **dec_hdl, void *pv_api_ip, void *pv
 
     memset(ps_dec, 0, sizeof(dec_struct_t));
 
+#ifdef LIBAVC_C64XPLUS
+    ps_dec->u2_vpad_max_width = 720;
+    ps_dec->u2_vpad_max_height = 480;
+#endif
+
+
 #ifndef LOGO_EN
     ps_dec->u4_share_disp_buf = ps_create_ip->s_ivd_create_ip_t.u4_share_disp_buf;
 #else

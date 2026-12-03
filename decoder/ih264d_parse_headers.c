@@ -952,6 +952,17 @@ WORD32 ih264d_parse_sps(dec_struct_t *ps_dec, dec_bit_stream_t *ps_bitstrm)
     else
         ps_seq->u1_mb_aff_flag = 0;
 
+#ifdef LIBAVC_C64XPLUS
+    /* VPAD currently supports progressive pictures only. */
+    if(!u1_frm)
+        return ERROR_FEATURE_UNAVAIL;
+
+    /* Bound coded dimensions before picture allocation. */
+    if((u2_pic_wd > ((ps_dec->u2_vpad_max_width + 15U) & ~15U)) ||
+       (u2_pic_ht > ((ps_dec->u2_vpad_max_height + 15U) & ~15U)))
+        return IVD_STREAM_WIDTH_HEIGHT_NOT_SUPPORTED;
+#endif
+
     ps_seq->u1_direct_8x8_inference_flag = ih264d_get_bit_h264(ps_bitstrm);
 
     COPYTHECONTEXT("SPS: direct_8x8_inference_flag",
@@ -1050,6 +1061,13 @@ WORD32 ih264d_parse_sps(dec_struct_t *ps_dec, dec_bit_stream_t *ps_bitstrm)
         /* information                                                       */
         i4_cropped_ht = (WORD32)u2_pic_ht - (WORD32)(u2_btm_ofst + u2_top_ofst);
         i4_cropped_wd = (WORD32)u2_pic_wd - (WORD32)(u2_rgt_ofst + u2_lft_ofst);
+
+#ifdef LIBAVC_C64XPLUS
+        /* Bound displayed dimensions to caller output capacity. */
+        if((i4_cropped_wd > ps_dec->u2_vpad_max_width) ||
+           (i4_cropped_ht > ps_dec->u2_vpad_max_height))
+            return IVD_STREAM_WIDTH_HEIGHT_NOT_SUPPORTED;
+#endif
 
         if((i4_cropped_ht < MB_SIZE) || (i4_cropped_wd < MB_SIZE))
         {

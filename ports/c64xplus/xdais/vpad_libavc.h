@@ -34,6 +34,10 @@ int vpad_libavc_reset(VpadLibavc *decoder);
 
 int vpad_libavc_flush(VpadLibavc *decoder);
 
+int vpad_libavc_set_limits(VpadLibavc *decoder,
+                          UWORD32 max_width,
+                          UWORD32 max_height);
+
 int vpad_libavc_get_version(VpadLibavc *decoder,
                            char *buffer,
                            size_t buffer_size);

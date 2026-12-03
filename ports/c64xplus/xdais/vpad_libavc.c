@@ -1,4 +1,5 @@
 #include "vpad_libavc.h"
+#include "ih264d_structs.h"
 #include <string.h>
 
 static int pool_is_empty(const VpadMemPool *pool)
@@ -124,6 +125,35 @@ int vpad_libavc_flush(VpadLibavc *decoder)
 
     if(result != IV_SUCCESS || decoder->last_error != 0)
         return -1;
+
+    return 0;
+}
+
+int vpad_libavc_set_limits(VpadLibavc *decoder,
+                          UWORD32 max_width,
+                          UWORD32 max_height)
+{
+    dec_struct_t *ps_dec;
+
+    if(decoder == NULL || decoder->handle == NULL ||
+       decoder->handle->pv_codec_handle == NULL)
+        return -1;
+
+    if(max_width == 0 || max_height == 0 ||
+       max_width > 720 || max_height > 480 ||
+       (max_width & 1U) || (max_height & 1U))
+        return -1;
+
+    ps_dec = (dec_struct_t *)decoder->handle->pv_codec_handle;
+
+    if(ps_dec->i4_header_decoded != 0 ||
+       ps_dec->pu1_bits_buf_dynamic != NULL)
+        return -1;
+
+    ps_dec->u2_vpad_max_width = (UWORD16)max_width;
+    ps_dec->u2_vpad_max_height = (UWORD16)max_height;
+
+    decoder->last_error = 0;
 
     return 0;
 }

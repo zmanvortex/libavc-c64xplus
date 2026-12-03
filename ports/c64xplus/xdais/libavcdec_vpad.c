@@ -160,6 +160,14 @@ static Int algInit(IALG_Handle handle,
                           obj->pool_size) != 0)
         return IALG_EFAIL;
 
+    if(vpad_libavc_set_limits(&obj->decoder,
+                              (UWORD32)obj->params.maxWidth,
+                              (UWORD32)obj->params.maxHeight) != 0)
+    {
+        vpad_libavc_destroy(&obj->decoder);
+        return IALG_EFAIL;
+    }
+
     obj->initialized = XDAS_TRUE;
 
     return IALG_EOK;

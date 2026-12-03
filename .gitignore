@@ -5,3 +5,5 @@ third_party
 /build-host-test/
 /test-streams/
 /host-build.log
+
+c64xplus-build.log
