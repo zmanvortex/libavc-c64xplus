@@ -1032,9 +1032,13 @@ static IV_API_CALL_STATUS_T api_check_struct_sanity(iv_obj_t *ps_handle,
                         return IV_FAIL;
                     }
 
+#ifdef LIBAVC_C64XPLUS
+                    if(ps_ip->u4_num_cores != 1)
+#else
                     if((ps_ip->u4_num_cores != 1) && (ps_ip->u4_num_cores != 2)
                                     && (ps_ip->u4_num_cores != 3)
                                     && (ps_ip->u4_num_cores != 4))
+#endif
                     {
                         ps_op->u4_error_code |= 1 << IVD_UNSUPPORTEDPARAM;
                         return IV_FAIL;
@@ -3032,7 +3036,17 @@ WORD32 ih264d_get_version(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
         return (IV_FAIL);
     }
 
+#ifdef LIBAVC_C64XPLUS
+    version_string_len = 0;
+    while(version_string_len < MAXVERSION_STRLEN &&
+          version_string[version_string_len] != 0)
+    {
+        version_string_len++;
+    }
+    version_string_len++;
+#else
     version_string_len = strnlen(version_string, MAXVERSION_STRLEN) + 1;
+#endif
 
     if(ps_ip->u4_version_buffer_size >= version_string_len) //(WORD32)sizeof(sizeof(version_string)))
     {
@@ -4486,6 +4500,17 @@ WORD32 ih264d_get_sei_sii_params(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_ap
 /*****************************************************************************/
 WORD32 ih264d_get_sei_fgc_params(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
 {
+#ifdef LIBAVC_DISABLE_FGC
+    ih264d_ctl_get_sei_fgc_params_op_t *ps_op;
+
+    UNUSED(dec_hdl);
+    UNUSED(pv_api_ip);
+
+    ps_op = (ih264d_ctl_get_sei_fgc_params_op_t *)pv_api_op;
+    ps_op->u4_error_code = ERROR_SEI_FGC_PARAMS_NOT_FOUND;
+
+    return IV_FAIL;
+#else
     ih264d_ctl_get_sei_fgc_params_ip_t *ps_ip;
     ih264d_ctl_get_sei_fgc_params_op_t *ps_op;
     dec_struct_t *ps_dec = dec_hdl->pv_codec_handle;
@@ -4565,6 +4590,7 @@ WORD32 ih264d_get_sei_fgc_params(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_ap
             ps_sei_fgc->u4_film_grain_characteristics_repetition_period;
     }
     return IV_SUCCESS;
+#endif
 }
 
 WORD32 ih264d_set_num_cores(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)

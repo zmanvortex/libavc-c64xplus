@@ -753,6 +753,7 @@ WORD32 ih264d_parse_sii(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
 /*                         Draft                                             */
 /*                                                                           */
 /*****************************************************************************/
+#ifndef LIBAVC_DISABLE_FGC
 WORD32 ih264d_parse_fgc(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
                         UWORD32 ui4_payload_size)
 {
@@ -930,6 +931,7 @@ WORD32 ih264d_parse_fgc(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
 
     return (OK);
 }
+#endif
 
 /*****************************************************************************/
 /*                                                                           */
@@ -1013,10 +1015,12 @@ WORD32 ih264d_parse_sei_payload(dec_bit_stream_t *ps_bitstrm,
             i4_status = ih264d_parse_sii(ps_bitstrm, ps_dec, ui4_payload_size);
             break;
 
+#ifndef LIBAVC_DISABLE_FGC
         case SEI_FILM_GRAIN_CHARACTERISTICS:
             i4_status = ih264d_parse_fgc(ps_bitstrm, ps_dec, ui4_payload_size);
 
             break;
+#endif
         default:
             i4_status = ih264d_flush_bits_h264(ps_bitstrm, (ui4_payload_size << 3));
             break;
@@ -1354,6 +1358,18 @@ WORD32 ih264d_export_sei_sii_params(ivd_sei_decode_op_t *ps_sei_decode_op, sei *
 WORD32 ih264d_export_sei_fgc_params(ivd_sei_decode_op_t *ps_sei_decode_op, sei *ps_sei,
                                     sei *ps_sei_export)
 {
+#ifdef LIBAVC_DISABLE_FGC
+    if((ps_sei_export == NULL) || (ps_sei == NULL) ||
+       (ps_sei_decode_op == NULL))
+    {
+        return NOT_OK;
+    }
+
+    ps_sei_export->u1_sei_fgc_params_present_flag = 0;
+    ps_sei_decode_op->u1_sei_fgc_params_present_flag = 0;
+
+    return (OK);
+#else
     if((ps_sei_export == NULL) || (ps_sei == NULL))
     {
         return NOT_OK;
@@ -1373,4 +1389,5 @@ WORD32 ih264d_export_sei_fgc_params(ivd_sei_decode_op_t *ps_sei_decode_op, sei *
     }
 
     return (OK);
+#endif
 }

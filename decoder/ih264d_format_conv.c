@@ -774,6 +774,32 @@ void ih264d_format_convert(dec_struct_t *ps_dec,
                                                    pv_disp_op->s_disp_frm_buf.u4_u_strd);
         }
     }
+    else if(pv_disp_op->e_output_format == IV_YUV_422ILE)
+    {
+        UWORD8 *pu1_dst;
+        UWORD32 row, col;
+        UWORD32 width = pv_disp_op->s_disp_frm_buf.u4_y_wd;
+        UWORD32 dst_stride = pv_disp_op->s_disp_frm_buf.u4_y_strd * 2;
+
+        pu1_dst = (UWORD8 *)pv_disp_op->s_disp_frm_buf.pv_y_buf;
+        pu1_dst += u4_start_y * dst_stride;
+
+        /* Convert NV12 to packed UYVY using vertical chroma replication. */
+        for(row = 0; row < u4_num_rows_y; row++)
+        {
+            const UWORD8 *y = pu1_y_src + row * ps_op_frm->u4_y_strd;
+            const UWORD8 *uv = pu1_uv_src + (row >> 1) * ps_op_frm->u4_u_strd;
+            UWORD8 *dst = pu1_dst + row * dst_stride;
+
+            for(col = 0; col + 1 < width; col += 2)
+            {
+                dst[2 * col]     = uv[col];
+                dst[2 * col + 1] = y[col];
+                dst[2 * col + 2] = uv[col + 1];
+                dst[2 * col + 3] = y[col + 1];
+            }
+        }
+    }
     else if(pv_disp_op->e_output_format == IV_RGB_565)
     {
         UWORD16 *pu2_rgb_dst;

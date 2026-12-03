@@ -1,1 +1,7 @@
 third_party
+
+# C64x+ port generated artifacts
+/build-c64xplus/
+/build-host-test/
+/test-streams/
+/host-build.log

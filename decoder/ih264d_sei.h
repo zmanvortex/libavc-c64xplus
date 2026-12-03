@@ -286,6 +286,7 @@ typedef struct
 
 } sei_sii_params_t;
 
+#ifndef LIBAVC_DISABLE_FGC
 typedef struct
 {
     /**
@@ -397,6 +398,7 @@ typedef struct
     UWORD32 u4_film_grain_characteristics_repetition_period;
 
 } sei_fgc_params_t;
+#endif
 
 struct _sei
 {
@@ -467,7 +469,9 @@ struct _sei
     /*
      * film grain characteristics parameters
      */
+#ifndef LIBAVC_DISABLE_FGC
     sei_fgc_params_t s_sei_fgc_params;
+#endif
 };
 typedef struct _sei sei;
 

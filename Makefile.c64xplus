@@ -1,0 +1,181 @@
+CGT ?= $(HOME)/c66x-h264-investigation/c6000_7.4.24
+CC := $(CGT)/bin/cl6x
+AR := $(CGT)/bin/ar6x
+BUILD := build-c64xplus
+LIB := $(BUILD)/libavcdec.l64P
+
+CFLAGS := -mv6400+ --abi=coffabi --gcc -pr -O2 -c --symdebug:none
+CFLAGS += -DLIBAVC_C64XPLUS -DLIBAVC_DISABLE_FGC
+CFLAGS += -I$(CGT)/include -Icommon -Icommon/mvc
+CFLAGS += -Icommon/c64xplus -Idecoder
+
+SOURCES := common/ih264_buf_mgr.c common/ih264_cabac_tables.c common/ih264_cavlc_tables.c common/ih264_chroma_intra_pred_filters.c common/ih264_common_tables.c common/ih264_deblk_edge_filters.c common/ih264_deblk_tables.c common/ih264_disp_mgr.c common/ih264_dpb_mgr.c common/ih264_ihadamard_scaling.c common/ih264_inter_pred_filters.c common/ih264_iquant_itrans_recon.c common/ih264_list.c common/ih264_luma_intra_pred_filters.c common/ih264_mem_fns.c common/ih264_padding.c common/ih264_resi_trans_quant.c common/ih264_trans_data.c common/ih264_weighted_pred.c decoder/ih264d_api.c decoder/ih264d_bitstrm.c decoder/ih264d_cabac.c decoder/ih264d_cabac_init_tables.c decoder/ih264d_compute_bs.c decoder/ih264d_deblocking.c decoder/ih264d_dpb_mgr.c decoder/ih264d_format_conv.c decoder/ih264d_function_selector_generic.c decoder/ih264d_inter_pred.c decoder/ih264d_mb_utils.c decoder/ih264d_mvpred.c decoder/ih264d_nal.c decoder/ih264d_parse_bslice.c decoder/ih264d_parse_cabac.c decoder/ih264d_parse_cavlc.c decoder/ih264d_parse_headers.c decoder/ih264d_parse_islice.c decoder/ih264d_parse_mb_header.c decoder/ih264d_parse_pslice.c decoder/ih264d_parse_slice.c decoder/ih264d_process_bslice.c decoder/ih264d_process_intra_mb.c decoder/ih264d_process_pslice.c decoder/ih264d_quant_scaling.c decoder/ih264d_sei.c decoder/ih264d_tables.c decoder/ih264d_thread_compute_bs.c decoder/ih264d_thread_parse_decode.c decoder/ih264d_utils.c decoder/ih264d_vui.c common/c64xplus/ithread.c decoder/c64xplus/ih264d_function_selector.c
+OBJECTS := $(addprefix $(BUILD)/,$(notdir $(SOURCES:.c=.obj)))
+
+.PHONY: all clean
+all: $(LIB)
+
+$(LIB): $(OBJECTS)
+	$(AR) rq $@ $(OBJECTS)
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(BUILD)/ih264_buf_mgr.obj: common/ih264_buf_mgr.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_cabac_tables.obj: common/ih264_cabac_tables.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_cavlc_tables.obj: common/ih264_cavlc_tables.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_chroma_intra_pred_filters.obj: common/ih264_chroma_intra_pred_filters.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_common_tables.obj: common/ih264_common_tables.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_deblk_edge_filters.obj: common/ih264_deblk_edge_filters.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_deblk_tables.obj: common/ih264_deblk_tables.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_disp_mgr.obj: common/ih264_disp_mgr.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_dpb_mgr.obj: common/ih264_dpb_mgr.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_ihadamard_scaling.obj: common/ih264_ihadamard_scaling.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_inter_pred_filters.obj: common/ih264_inter_pred_filters.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_iquant_itrans_recon.obj: common/ih264_iquant_itrans_recon.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_list.obj: common/ih264_list.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_luma_intra_pred_filters.obj: common/ih264_luma_intra_pred_filters.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_mem_fns.obj: common/ih264_mem_fns.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_padding.obj: common/ih264_padding.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_resi_trans_quant.obj: common/ih264_resi_trans_quant.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_trans_data.obj: common/ih264_trans_data.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264_weighted_pred.obj: common/ih264_weighted_pred.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_api.obj: decoder/ih264d_api.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_bitstrm.obj: decoder/ih264d_bitstrm.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_cabac.obj: decoder/ih264d_cabac.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_cabac_init_tables.obj: decoder/ih264d_cabac_init_tables.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_compute_bs.obj: decoder/ih264d_compute_bs.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_deblocking.obj: decoder/ih264d_deblocking.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_dpb_mgr.obj: decoder/ih264d_dpb_mgr.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_format_conv.obj: decoder/ih264d_format_conv.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_function_selector_generic.obj: decoder/ih264d_function_selector_generic.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_inter_pred.obj: decoder/ih264d_inter_pred.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_mb_utils.obj: decoder/ih264d_mb_utils.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_mvpred.obj: decoder/ih264d_mvpred.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_nal.obj: decoder/ih264d_nal.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_parse_bslice.obj: decoder/ih264d_parse_bslice.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_parse_cabac.obj: decoder/ih264d_parse_cabac.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_parse_cavlc.obj: decoder/ih264d_parse_cavlc.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_parse_headers.obj: decoder/ih264d_parse_headers.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_parse_islice.obj: decoder/ih264d_parse_islice.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_parse_mb_header.obj: decoder/ih264d_parse_mb_header.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_parse_pslice.obj: decoder/ih264d_parse_pslice.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_parse_slice.obj: decoder/ih264d_parse_slice.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_process_bslice.obj: decoder/ih264d_process_bslice.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_process_intra_mb.obj: decoder/ih264d_process_intra_mb.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_process_pslice.obj: decoder/ih264d_process_pslice.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_quant_scaling.obj: decoder/ih264d_quant_scaling.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_sei.obj: decoder/ih264d_sei.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_tables.obj: decoder/ih264d_tables.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_thread_compute_bs.obj: decoder/ih264d_thread_compute_bs.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_thread_parse_decode.obj: decoder/ih264d_thread_parse_decode.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_utils.obj: decoder/ih264d_utils.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_vui.obj: decoder/ih264d_vui.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ithread.obj: common/c64xplus/ithread.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+$(BUILD)/ih264d_function_selector.obj: decoder/c64xplus/ih264d_function_selector.c Makefile.c64xplus | $(BUILD)
+	$(CC) $(CFLAGS) --obj_directory=$(BUILD) $<
+
+clean:
+	rm -f $(OBJECTS) $(LIB)
