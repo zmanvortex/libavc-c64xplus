@@ -201,6 +201,27 @@ WORD32 ih264d_process_nal_unit(dec_bit_stream_t *ps_bitstrm,
     UWORD32 *puc_bitstream_buffer = (UWORD32*)pu1_nal_unit;
     ps_bitstrm->pu4_buffer = puc_bitstream_buffer;
 
+    /* Handle short NAL units without counting padding as payload. */
+    if(u4_numbytes_in_nal_unit < 3)
+    {
+        ui_word = 0;
+
+        if(u4_numbytes_in_nal_unit >= 1)
+            ui_word = (UWORD32)pu1_nal_unit[0] << 24;
+
+        if(u4_numbytes_in_nal_unit >= 2)
+            ui_word |= (UWORD32)pu1_nal_unit[1] << 16;
+
+        puc_bitstream_buffer[0] = ui_word;
+        puc_bitstream_buffer[1] = 0;
+
+        ps_bitstrm->u4_ofst = 0;
+        ps_bitstrm->u4_max_ofst = u4_numbytes_in_nal_unit << 3;
+
+        return u4_numbytes_in_nal_unit ?
+               u4_numbytes_in_nal_unit - 1 : 0;
+    }
+
     /*--------------------------------------------------------------------*/
     /* First Byte of the NAL Unit                                         */
     /*--------------------------------------------------------------------*/
