@@ -95,6 +95,23 @@ static int validate_dynamic_params(
     return 1;
 }
 
+/*
+ * DM6446 hardware resizer requires a 32-byte-aligned UYVY pitch.
+ * Preserve visible dimensions while padding the output row stride.
+ */
+static UWORD32 output_stride_pixels(
+    const LIBAVCDEC_VPAD_Obj *obj)
+{
+    return ((UWORD32)obj->params.maxWidth + 15U) & ~15U;
+}
+
+static XDAS_Int32 output_buffer_size(
+    const LIBAVCDEC_VPAD_Obj *obj)
+{
+    return (XDAS_Int32)(output_stride_pixels(obj) *
+                        (UWORD32)obj->params.maxHeight * 2U);
+}
+
 static size_t get_pool_size(const IVIDDEC2_Params *params)
 {
     if(params->maxWidth <= 320 &&
@@ -186,6 +203,15 @@ static Int algInit(IALG_Handle handle,
     if(vpad_libavc_set_limits(&obj->decoder,
                               (UWORD32)obj->params.maxWidth,
                               (UWORD32)obj->params.maxHeight) != 0)
+    {
+        vpad_libavc_destroy(&obj->decoder);
+        return IALG_EFAIL;
+    }
+
+    if(vpad_libavc_configure(&obj->decoder,
+                             IVD_DECODE_FRAME,
+                             output_stride_pixels(obj),
+                             IVD_DISPLAY_FRAME_OUT) != 0)
     {
         vpad_libavc_destroy(&obj->decoder);
         return IALG_EFAIL;
@@ -354,8 +380,7 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
             goto invalid_arguments;
     }
 
-    required_output_size =
-        obj->params.maxWidth * obj->params.maxHeight * 2;
+    required_output_size = output_buffer_size(obj);
 
     if(outBufs == NULL ||
        outBufs->numBufs != 1 ||
@@ -469,7 +494,7 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
            frame->u4_y_ht == 0 ||
            frame->u4_y_wd > (UWORD32)obj->params.maxWidth ||
            frame->u4_y_ht > (UWORD32)obj->params.maxHeight ||
-           frame->u4_y_strd != frame->u4_y_wd ||
+           frame->u4_y_strd != output_stride_pixels(obj) ||
            (frame->u4_y_wd & 1U) ||
            (frame->u4_y_ht & 1U) ||
            !native_out->u4_progressive_frame_flag)
@@ -565,7 +590,7 @@ static void get_buffer_requirements(
     info->minNumInBufs = 1;
     info->minNumOutBufs = 1;
     info->minInBufSize[0] = input_size;
-    info->minOutBufSize[0] = pixels * 2;
+    info->minOutBufSize[0] = output_buffer_size(obj);
 }
 
 static XDAS_Int32 control(IVIDDEC2_Handle handle,
@@ -675,7 +700,11 @@ static XDAS_Int32 control(IVIDDEC2_Handle handle,
         return XDM_EOK;
 
     case XDM_RESET:
-        if(vpad_libavc_reset(&obj->decoder) != 0)
+        if(vpad_libavc_reset(&obj->decoder) != 0 ||
+           vpad_libavc_configure(&obj->decoder,
+                                IVD_DECODE_FRAME,
+                                output_stride_pixels(obj),
+                                IVD_DISPLAY_FRAME_OUT) != 0)
         {
             XDM_SETFATALERROR(status->extendedError);
             return XDM_EFAIL;
@@ -717,7 +746,7 @@ static XDAS_Int32 control(IVIDDEC2_Handle handle,
 
     if(vpad_libavc_configure(&obj->decoder,
                              IVD_DECODE_FRAME,
-                             0,
+                             output_stride_pixels(obj),
                              IVD_DISPLAY_FRAME_OUT) != 0)
     {
         XDM_SETFATALERROR(status->extendedError);

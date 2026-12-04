@@ -4,6 +4,38 @@
 #include <string.h>
 
 #include "libavcdec_vpad.h"
+#include "ih264d_structs.h"
+
+#ifdef TEST_PADDED_STRIDE
+static const IVIDDEC2_Params creation_params =
+{
+    sizeof(IVIDDEC2_Params),
+    240,
+    426,
+    LIBAVCDEC_VPAD_MAX_FRAMERATE,
+    LIBAVCDEC_VPAD_MAX_BITRATE,
+    XDM_BYTE,
+    XDM_YUV_422ILE
+};
+#define CREATION_PARAMS ((const IALG_Params *)&creation_params)
+#define EXPECTED_STRIDE 432U
+#else
+#define CREATION_PARAMS NULL
+#define EXPECTED_STRIDE ((LIBAVCDEC_VPAD_MAX_WIDTH + 15U) & ~15U)
+#endif
+
+static void assert_stride(const LIBAVCDEC_VPAD_Obj *obj)
+{
+    const dec_struct_t *dec;
+
+    assert(obj->decoder.handle != NULL);
+    assert(obj->decoder.handle->pv_codec_handle != NULL);
+
+    dec = (const dec_struct_t *)
+        obj->decoder.handle->pv_codec_handle;
+
+    assert(dec->u4_app_disp_width == EXPECTED_STRIDE);
+}
 
 static IVIDDEC2_Fxns *fxns = &LIBAVCDEC_VPAD_IVIDDEC2;
 
@@ -41,6 +73,7 @@ static void expect_rejected(
     assert(!XDM_ISFATALERROR(status.extendedError));
 
     assert_params_equal(&obj->dynamic_params, &previous);
+    assert_stride(obj);
 
     assert(obj->initialized == XDAS_TRUE);
     assert(obj->decoder.handle != NULL);
@@ -66,7 +99,7 @@ int main(void)
     memset(records, 0, sizeof(records));
 
     assert(fxns->ialg.algAlloc(
-        NULL, NULL, records) == 2);
+        CREATION_PARAMS, NULL, records) == 2);
 
     for(i = 0; i < 2; i++)
     {
@@ -81,9 +114,10 @@ int main(void)
     handle->fxns = &fxns->ialg;
 
     assert(fxns->ialg.algInit(
-        handle, records, NULL, NULL) == IALG_EOK);
+        handle, records, NULL, CREATION_PARAMS) == IALG_EOK);
 
     obj = (LIBAVCDEC_VPAD_Obj *)handle;
+    assert_stride(obj);
 
     defaults = obj->dynamic_params;
     initial_used = obj->decoder.pool.used;
@@ -108,6 +142,7 @@ int main(void)
 
     assert(status.extendedError == 0);
     assert_params_equal(&obj->dynamic_params, &params);
+    assert_stride(obj);
 
     printf("PASS: SETPARAMS with newFrameFlag TRUE\n");
 
@@ -119,6 +154,7 @@ int main(void)
 
     assert(status.extendedError == 0);
     assert_params_equal(&obj->dynamic_params, &params);
+    assert_stride(obj);
 
     printf("PASS: SETPARAMS with newFrameFlag FALSE\n");
 
@@ -160,6 +196,7 @@ int main(void)
 
     assert(status.extendedError == 0);
     assert_params_equal(&obj->dynamic_params, &defaults);
+    assert_stride(obj);
 
     printf("PASS: SETDEFAULT restores defaults\n");
 
@@ -170,6 +207,7 @@ int main(void)
 
     assert(status.extendedError == 0);
     assert_params_equal(&obj->dynamic_params, &defaults);
+    assert_stride(obj);
 
     printf("PASS: Unsupported control command\n");
 
@@ -205,6 +243,7 @@ int main(void)
 
         assert(status.extendedError == 0);
         assert_params_equal(&obj->dynamic_params, &params);
+        assert_stride(obj);
 
         assert(fxns->control(
             (IVIDDEC2_Handle)obj,
@@ -213,6 +252,7 @@ int main(void)
 
         assert(status.extendedError == 0);
         assert_params_equal(&obj->dynamic_params, &defaults);
+        assert_stride(obj);
 
         assert(obj->decoder.pool.used == initial_used);
         assert(obj->decoder.pool.total_allocations ==
@@ -262,6 +302,9 @@ int main(void)
 
     printf("PASS: Complete memory recovery\n");
     printf("PASS: All XDAIS control tests\n");
+
+    printf("PASS: Native display stride preserved (%u pixels)\n",
+           (unsigned)EXPECTED_STRIDE);
 
     return 0;
 }

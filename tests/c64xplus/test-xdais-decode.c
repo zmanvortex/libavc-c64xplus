@@ -4,15 +4,30 @@
 #include <time.h>
 #include "libavcdec_vpad.h"
 
+#ifndef WIDTH
 #define WIDTH 320
-#define HEIGHT 240
-#define FRAME_SIZE (WIDTH * HEIGHT * 2)
-#define EXPECTED_FRAMES 150
+#endif
 
-static unsigned char memory[VPAD_POOL_DEFAULT_SIZE]
+#ifndef HEIGHT
+#define HEIGHT 240
+#endif
+
+#ifndef EXPECTED_FRAMES
+#define EXPECTED_FRAMES 150
+#endif
+
+#ifndef DECODE_PASSES
+#define DECODE_PASSES 1
+#endif
+
+#define FRAME_SIZE (WIDTH * HEIGHT * 2)
+#define OUTPUT_PITCH (((WIDTH + 15) & ~15) * 2)
+#define OUTPUT_SIZE (OUTPUT_PITCH * HEIGHT)
+
+static unsigned char memory[LIBAVCDEC_VPAD_POOL_LARGE]
     __attribute__((aligned(VPAD_POOL_ALIGNMENT)));
 
-static unsigned char output[FRAME_SIZE]
+static unsigned char output[OUTPUT_SIZE]
     __attribute__((aligned(VPAD_POOL_ALIGNMENT)));
 
 static LIBAVCDEC_VPAD_Obj obj
@@ -178,9 +193,9 @@ static int decode_call(unsigned char *data,
        display->numBufs != 1 ||
        display->frameWidth != WIDTH ||
        display->frameHeight != HEIGHT ||
-       display->framePitch != WIDTH * 2 ||
+       display->framePitch != OUTPUT_PITCH ||
        display->bufDesc[0].buf != outPtr ||
-       display->bufDesc[0].bufSize != FRAME_SIZE ||
+       display->bufDesc[0].bufSize != OUTPUT_SIZE ||
        display->chromaFormat != XDM_YUV_422ILE ||
        display->contentType != IVIDEO_PROGRESSIVE ||
        display->frameStatus != IVIDEO_FRAME_NOERROR ||
@@ -191,8 +206,13 @@ static int decode_call(unsigned char *data,
         return -1;
     }
 
-    if(fwrite(output, 1, FRAME_SIZE, out) != FRAME_SIZE)
-        return -1;
+    /* Write visible pixels only, excluding row padding. */
+    for(i = 0; i < HEIGHT; i++)
+    {
+        if(fwrite(output + i * OUTPUT_PITCH,
+                  1, WIDTH * 2, out) != WIDTH * 2)
+            return -1;
+    }
 
     output_frames++;
 
@@ -217,6 +237,7 @@ int main(int argc, char **argv)
     int exit_code = EXIT_FAILURE;
     int created = 0;
     unsigned int flush_calls;
+    unsigned int pass;
 
     IVIDDEC2_Params params;
     IVIDDEC2_Status controlStatus;
@@ -297,86 +318,118 @@ int main(int argc, char **argv)
         goto cleanup;
     }
 
-    pos = 0;
-
-    while(pos < size)
+    for(pass = 0; pass < DECODE_PASSES; pass++)
     {
-        end = find_aud(data, size, pos + 4);
+        printf("\n=== DECODE PASS %u OF %u ===\n",
+               pass + 1, (unsigned)DECODE_PASSES);
 
-        access_units++;
-
-        while(pos < end)
+        if(pass != 0)
         {
-            result = decode_call(data + pos, end - pos,
-                                 access_units, 0, out, &consumed);
+            memset(&controlStatus, 0, sizeof(controlStatus));
+            controlStatus.size = sizeof(controlStatus);
 
-            if(result != 0)
-                goto cleanup;
-
-            if(consumed == 0 || consumed > end - pos)
+            if(FXNS.control(HANDLE, XDM_RESET, NULL,
+                            &controlStatus) != IVIDDEC2_EOK ||
+               controlStatus.extendedError != 0)
             {
-                printf("Invalid input consumption: %zu of %zu\n",
-                       consumed, end - pos);
+                puts("XDAIS RESET control failed");
                 goto cleanup;
             }
 
-            pos += consumed;
+            puts("PASS: RESET between decode passes");
         }
-    }
 
-    printf("\n=== FLUSH ===\n");
+        output_frames = 0;
+        flushed_frames = 0;
+        access_units = 0;
+        process_calls = 0;
+        decode_seconds = 0;
 
-    memset(&controlStatus, 0, sizeof(controlStatus));
-    controlStatus.size = sizeof(controlStatus);
+        pos = 0;
 
-    if(FXNS.control(HANDLE, XDM_FLUSH, NULL,
-                    &controlStatus) != IVIDDEC2_EOK)
-    {
-        puts("XDAIS FLUSH control failed");
-        goto cleanup;
-    }
+        while(pos < size)
+        {
+            end = find_aud(data, size, pos + 4);
 
-    for(flush_calls = 0; flush_calls < 64; flush_calls++)
-    {
-        result = decode_call(NULL, 0, 0, 1, out, &consumed);
+            access_units++;
 
-        if(result == 1)
-            break;
+            while(pos < end)
+            {
+                result = decode_call(data + pos, end - pos,
+                                     access_units, 0, out, &consumed);
 
-        if(result != 0)
+                if(result != 0)
+                    goto cleanup;
+
+                if(consumed == 0 || consumed > end - pos)
+                {
+                    printf("Invalid input consumption: %zu of %zu\n",
+                           consumed, end - pos);
+                    goto cleanup;
+                }
+
+                pos += consumed;
+            }
+        }
+
+        printf("\n=== FLUSH ===\n");
+
+        memset(&controlStatus, 0, sizeof(controlStatus));
+        controlStatus.size = sizeof(controlStatus);
+
+        if(FXNS.control(HANDLE, XDM_FLUSH, NULL,
+                        &controlStatus) != IVIDDEC2_EOK)
+        {
+            puts("XDAIS FLUSH control failed");
             goto cleanup;
+        }
+
+        for(flush_calls = 0; flush_calls < 64; flush_calls++)
+        {
+            result = decode_call(NULL, 0, 0, 1, out, &consumed);
+
+            if(result == 1)
+                break;
+
+            if(result != 0)
+                goto cleanup;
+        }
+
+        if(flush_calls == 64)
+        {
+            printf("Flush iteration limit exceeded\n");
+            goto cleanup;
+        }
+
+        printf("\n=== DECODE SUMMARY ===\n");
+        printf("Access units: %u\n", access_units);
+        printf("Process calls: %u\n", process_calls);
+        printf("Output frames: %u\n", output_frames);
+        printf("Flushed frames: %u\n", flushed_frames);
+        printf("Output bytes: %zu\n",
+               (size_t)output_frames * FRAME_SIZE);
+        printf("Decode CPU seconds: %.3f\n", decode_seconds);
+
+        if(decode_seconds > 0)
+            printf("Decode FPS: %.2f\n",
+                   output_frames / decode_seconds);
+
+        printf("Current pool usage: %zu bytes\n", decoder.pool.used);
+        printf("Peak pool usage: %zu bytes\n", decoder.pool.peak_used);
+        printf("Active allocations: %u\n", decoder.pool.active_allocations);
+        printf("Failed allocations: %u\n", decoder.pool.failed_allocations);
+        printf("Invalid frees: %u\n", decoder.pool.invalid_frees);
+
+        if(access_units != EXPECTED_FRAMES ||
+           output_frames != EXPECTED_FRAMES ||
+           decoder.pool.failed_allocations != 0 ||
+           decoder.pool.invalid_frees != 0)
+            goto cleanup;
+
+        printf("PASS: Decode pass %u\n", pass + 1);
     }
 
-    if(flush_calls == 64)
-    {
-        printf("Flush iteration limit exceeded\n");
-        goto cleanup;
-    }
-
-    printf("\n=== DECODE SUMMARY ===\n");
-    printf("Access units: %u\n", access_units);
-    printf("Process calls: %u\n", process_calls);
-    printf("Output frames: %u\n", output_frames);
-    printf("Flushed frames: %u\n", flushed_frames);
-    printf("Output bytes: %zu\n",
-           (size_t)output_frames * FRAME_SIZE);
-    printf("Decode CPU seconds: %.3f\n", decode_seconds);
-
-    if(decode_seconds > 0)
-        printf("Decode FPS: %.2f\n",
-               output_frames / decode_seconds);
-
-    printf("Current pool usage: %zu bytes\n", decoder.pool.used);
-    printf("Peak pool usage: %zu bytes\n", decoder.pool.peak_used);
-    printf("Active allocations: %u\n", decoder.pool.active_allocations);
-    printf("Failed allocations: %u\n", decoder.pool.failed_allocations);
-    printf("Invalid frees: %u\n", decoder.pool.invalid_frees);
-
-    if(access_units == EXPECTED_FRAMES &&
-       output_frames == EXPECTED_FRAMES &&
-       decoder.pool.failed_allocations == 0 &&
-       decoder.pool.invalid_frees == 0)
-        exit_code = EXIT_SUCCESS;
+    exit_code = EXIT_SUCCESS;
 
 cleanup:
 

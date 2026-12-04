@@ -36,7 +36,7 @@ static void test_resolution(int width, int height)
     if(input_size < 256000)
         input_size = 256000;
 
-    output_size = width * height * 2;
+    output_size = ((width + 15) & ~15) * height * 2;
 
     assert(LIBAVCDEC_VPAD_IALG.algAlloc(
         (const IALG_Params *)&params, NULL, records)
@@ -146,11 +146,12 @@ int main(void)
 {
     test_resolution(320, 240);
     test_resolution(352, 288);
+    test_resolution(426, 240);
     test_resolution(640, 360);
     test_resolution(640, 480);
     test_resolution(720, 480);
 
-    printf("PASS: 10000 total query calls\n");
+    printf("PASS: 12000 total query calls\n");
     printf("PASS: Caller-owned status data preserved\n");
     printf("PASS: No additional memory allocations\n");
     printf("PASS: Complete memory recovery\n");
