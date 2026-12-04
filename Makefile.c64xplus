@@ -3,10 +3,37 @@ DVSDK ?= $(HOME)/ti-5.15/dvsdk_2_00_00_22
 XDAIS ?= $(DVSDK)/xdais_6_23/packages
 XDC ?= $(HOME)/ti-5.15/xdctools_3_10_05_61/packages
 CE ?= $(DVSDK)/codec_engine_2_23_01/packages
+
+# Legacy XDC and DSP server toolchain
+XDCROOT ?= $(HOME)/ti-5.15/xdctools_3_10_05_61
+CODEGEN_INSTALL_DIR ?= $(HOME)/ti-5.15/cg6x_6_0_21
+XDCBUILDCFG ?= $(DVSDK)/dm6446_dvsdk_combos_2_05/config.bld
+
+XDC_PACKAGE_PATH := $(abspath ports/c64xplus/packages)
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(HOME)/ti-5.15/gst-mv5-build/dsp-servers
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(DVSDK)/dm6446_dvsdk_combos_2_05/packages
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(CE)
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(DVSDK)/framework_components_2_23_01/packages
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(XDAIS)
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(DVSDK)/dsplink-1_61_03-prebuilt/packages
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(HOME)/ti-5.15/bios_5_33_03/packages
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(DVSDK)/dmai_1_20_00_06/packages
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(DVSDK)/biosutils_1_01_00/packages
+XDC_PACKAGE_PATH := $(XDC_PACKAGE_PATH);$(DVSDK)/dm6446_aaclcenc_1_20_005_production/packages
+
+XDC_ENV = XDCROOT="$(XDCROOT)" \
+    CODEGEN_INSTALL_DIR="$(CODEGEN_INSTALL_DIR)" \
+    XDCBUILDCFG="$(XDCBUILDCFG)" \
+    XDCPATH="$(XDC_PACKAGE_PATH)"
+
 CC := $(CGT)/bin/cl6x
 AR := $(CGT)/bin/ar6x
 BUILD := build-c64xplus
 LIB := $(BUILD)/libavcdec.l64P
+
+PACKAGE_ROOT := ports/c64xplus/packages
+CODEC_PACKAGE := $(PACKAGE_ROOT)/vpad/codecs/libavcdec
+PACKAGE_LIB := $(CODEC_PACKAGE)/lib/libavcdec.l64P
 
 CFLAGS := -mv6400+ --abi=coffabi --gcc -pr -O2 -c --symdebug:none
 CFLAGS += -DLIBAVC_C64XPLUS -DLIBAVC_DISABLE_FGC
@@ -32,8 +59,19 @@ WRAPPER_OBJECTS := $(addprefix $(BUILD)/,$(notdir $(WRAPPER_SOURCES:.c=.obj)))
 OBJECTS := $(addprefix $(BUILD)/,$(notdir $(SOURCES:.c=.obj)))
 OBJECTS += $(WRAPPER_OBJECTS)
 
-.PHONY: all clean
+.PHONY: all package xdc-package clean
 all: $(LIB)
+
+package: $(PACKAGE_LIB)
+
+xdc-package: package
+	$(XDC_ENV) "$(XDCROOT)/xdc" -P "$(abspath $(CODEC_PACKAGE))"
+	$(XDC_ENV) "$(XDCROOT)/xdc" -P "$(abspath $(CODEC_PACKAGE))/ce"
+
+
+$(PACKAGE_LIB): $(LIB)
+	mkdir -p $(dir $@)
+	cp $< $@
 
 $(LIB): $(OBJECTS)
 	rm -f $@
@@ -202,4 +240,4 @@ $(WRAPPER_OBJECTS): $(BUILD)/%.obj: $(WRAPPER_DIR)/%.c $(WRAPPER_HEADERS) Makefi
 	$(CC) $(CFLAGS) $(WRAPPER_CFLAGS) --obj_directory=$(BUILD) $<
 
 clean:
-	rm -f $(OBJECTS) $(LIB)
+	rm -f $(OBJECTS) $(LIB) $(PACKAGE_LIB)

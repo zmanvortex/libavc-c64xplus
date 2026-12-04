@@ -1,0 +1,18 @@
+# Generated XDC artifacts and compiled codec library
+/lib/
+/package/
+/package.mak
+/.xdcenv.mak
+/.interfaces
+/.libraries
+/.executables
+/.dlls
+/.configuro
+/ce/package/
+/ce/package.mak
+/ce/.xdcenv.mak
+/ce/.interfaces
+/ce/.libraries
+/ce/.executables
+/ce/.dlls
+/ce/.configuro

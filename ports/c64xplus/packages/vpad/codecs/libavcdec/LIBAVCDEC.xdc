@@ -1,0 +1,3 @@
+metaonly module LIBAVCDEC
+{
+}
