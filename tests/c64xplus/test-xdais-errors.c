@@ -55,6 +55,20 @@ static size_t find_aud(const unsigned char *data,
 
 static unsigned int next_id;
 
+#ifdef LIBAVC_TEST_CACHE
+static unsigned int cache_calls;
+static unsigned int cache_error_calls;
+static unsigned int cache_no_output_calls;
+static unsigned int cache_display_calls;
+
+void vpad_test_cache_wb_inv(void *addr, XDAS_Int32 size)
+{
+    assert(addr == output);
+    assert(size == (XDAS_Int32)sizeof(output));
+    cache_calls++;
+}
+#endif
+
 static XDAS_Int32 decode(unsigned char *data,
                          size_t size,
                          IVIDDEC2_OutArgs *args)
@@ -83,9 +97,39 @@ static XDAS_Int32 decode(unsigned char *data,
     inArgs.inputID = (XDAS_Int32)++next_id;
     args->size = sizeof(*args);
 
+#ifdef LIBAVC_TEST_CACHE
+    {
+        XDAS_Int32 result;
+        unsigned int before = cache_calls;
+
+        result = FXNS.process(HANDLE,
+                             size ? &inBufs : NULL,
+                             &outBufs, &inArgs, args);
+
+        if(result != IVIDDEC2_EOK)
+        {
+            assert(cache_calls == before + 1);
+            assert(args->outputID[0] == 0);
+            cache_error_calls++;
+        }
+        else if(args->outputID[0] == 0)
+        {
+            assert(cache_calls == before + 1);
+            cache_no_output_calls++;
+        }
+        else
+        {
+            assert(cache_calls == before);
+            cache_display_calls++;
+        }
+
+        return result;
+    }
+#else
     return FXNS.process(HANDLE,
                         size ? &inBufs : NULL,
                         &outBufs, &inArgs, args);
+#endif
 }
 
 static void control(XDM_CmdId cmd)
@@ -336,6 +380,23 @@ int main(void)
     assert(vpad_pool_validate(&decoder.pool) == 0);
 
     puts("PASS: Complete memory recovery");
+#ifdef LIBAVC_TEST_CACHE
+    assert(cache_error_calls > 0);
+    assert(cache_no_output_calls > 0);
+    assert(cache_display_calls > 0);
+
+    printf("Cache cleanup on errors: %u\n", cache_error_calls);
+    printf("Cache cleanup on no-output calls: %u\n",
+           cache_no_output_calls);
+    printf("Displayed frames without extra cleanup: %u\n",
+           cache_display_calls);
+
+    assert(cache_calls ==
+           cache_error_calls + cache_no_output_calls);
+
+    puts("PASS: Output cache cleanup policy");
+#endif
+
     puts("PASS: All XDAIS error and recovery tests");
 
     return EXIT_SUCCESS;

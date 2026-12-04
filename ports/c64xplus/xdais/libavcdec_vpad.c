@@ -2,6 +2,28 @@
 #include "libavcdec_vpad.h"
 #include "ih264d_error_handler.h"
 
+#if defined(__TI_COMPILER_VERSION__)
+#include <ti/sdo/ce/osal/Memory.h>
+#elif defined(LIBAVC_TEST_CACHE)
+extern void vpad_test_cache_wb_inv(void *addr, XDAS_Int32 size);
+#endif
+
+/*
+ * Return an unpublished output buffer without leaving dirty
+ * DSP cache lines associated with caller-owned memory.
+ */
+static void cleanup_output_cache(void *addr, XDAS_Int32 size)
+{
+#if defined(__TI_COMPILER_VERSION__)
+    Memory_cacheWbInv(addr, size);
+#elif defined(LIBAVC_TEST_CACHE)
+    vpad_test_cache_wb_inv(addr, size);
+#else
+    (void)addr;
+    (void)size;
+#endif
+}
+
 static const IVIDDEC2_Params default_params =
 {
     sizeof(IVIDDEC2_Params),
@@ -383,7 +405,7 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
         XDM_SETFATALERROR(
             outArgs->decodedBufs.extendedError);
 
-        return IVIDDEC2_EFAIL;
+        goto decode_failed;
     }
 
     outArgs->bytesConsumed =
@@ -405,7 +427,7 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
         outArgs->decodedBufs.frameStatus =
             IVIDEO_FRAME_NOTAVAILABLE;
 
-        return IVIDDEC2_EOK;
+        goto decode_no_output;
     }
 
     /*
@@ -423,7 +445,7 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
         outArgs->decodedBufs.frameStatus =
             IVIDEO_FRAME_NOTAVAILABLE;
 
-        return IVIDDEC2_EFAIL;
+        goto decode_failed;
     }
 
     if(native_out->u4_output_present)
@@ -455,7 +477,7 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
             XDM_SETFATALERROR(
                 outArgs->decodedBufs.extendedError);
 
-            return IVIDDEC2_EFAIL;
+            goto decode_failed;
         }
 
         pitch = frame->u4_y_strd * 2U;
@@ -466,7 +488,7 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
             XDM_SETFATALERROR(
                 outArgs->decodedBufs.extendedError);
 
-            return IVIDDEC2_EFAIL;
+            goto decode_failed;
         }
 
         display->numBufs = 1;
@@ -500,7 +522,22 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
     outArgs->decodedBufs.frameStatus =
         IVIDEO_FRAME_NOTAVAILABLE;
 
+    if(outArgs->outputID[0] != 0)
+        return IVIDDEC2_EOK;
+
+decode_no_output:
+
+    cleanup_output_cache(outBufs->bufs[0],
+                         outBufs->bufSizes[0]);
+
     return IVIDDEC2_EOK;
+
+decode_failed:
+
+    cleanup_output_cache(outBufs->bufs[0],
+                         outBufs->bufSizes[0]);
+
+    return IVIDDEC2_EFAIL;
 
 invalid_arguments:
 

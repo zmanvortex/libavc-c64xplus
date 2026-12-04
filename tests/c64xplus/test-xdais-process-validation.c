@@ -27,6 +27,17 @@ static IVIDDEC2_OutArgs outArgs;
 
 static unsigned int tests;
 
+#ifdef LIBAVC_TEST_CACHE
+static unsigned int cache_calls;
+
+void vpad_test_cache_wb_inv(void *addr, XDAS_Int32 size)
+{
+    (void)addr;
+    (void)size;
+    cache_calls++;
+}
+#endif
+
 static void prepare_arguments(void)
 {
     memset(&inBufs, 0, sizeof(inBufs));
@@ -293,6 +304,11 @@ int main(void)
     puts("PASS: Input and output buffers unchanged");
     puts("PASS: No additional memory allocations");
     puts("PASS: Complete memory recovery");
+#ifdef LIBAVC_TEST_CACHE
+    assert(cache_calls == 0);
+    puts("PASS: No cache cleanup for rejected arguments");
+#endif
+
     puts("PASS: All XDAIS process validation tests");
 
     return 0;
