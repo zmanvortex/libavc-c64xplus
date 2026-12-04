@@ -455,6 +455,16 @@ void ih264d_non_mbaff_mv_pred(mv_pred_t **ps_mv_pred,
 /*                                                                           */
 /*****************************************************************************/
 #if(!MVPRED_NONMBAFF)
+#if defined(LIBAVC_C64XPLUS) && defined(__TI_COMPILER_VERSION__)
+/*
+ * TI C6000 CGT 7.4.24 at -O2 produces incorrect B-frame motion
+ * prediction on C64x+. Restrict this function to -O1.
+ * Verified bit-exact against FFmpeg with weighted and unweighted
+ * B-frames, Baseline, and Main Profile CABAC on DM6446 hardware.
+ * The underlying optimization-sensitive defect is not yet known.
+ */
+#pragma FUNCTION_OPTIONS(ih264d_mvpred_nonmbaffB, "--opt_level=1")
+#endif
 UWORD8 ih264d_mvpred_nonmbaffB(dec_struct_t *ps_dec,
                                dec_mb_info_t *ps_cur_mb_info,
                                mv_pred_t *ps_mv_nmb,
