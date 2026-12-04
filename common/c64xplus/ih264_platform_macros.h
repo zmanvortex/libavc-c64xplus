@@ -68,7 +68,7 @@
 #define SHL_NEG(val,shift)  ((shift<0)?(val>>(-shift)):(val<<shift))
 
 
-#define ITT_BIG_ENDIAN(x) _swap4(x)
+#define ITT_BIG_ENDIAN(x) _swap2(_swap4(x))
 
 #define NOP(nop_cnt)    {UWORD32 nop_i; for (nop_i = 0; nop_i < nop_cnt; nop_i++) asm(" NOP");}
 
