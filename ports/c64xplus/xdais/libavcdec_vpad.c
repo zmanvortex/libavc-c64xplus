@@ -181,6 +181,7 @@ static Int algInit(IALG_Handle handle,
 
     obj->initialized = XDAS_FALSE;
     obj->flushing = XDAS_FALSE;
+    obj->picture_id_mode = LIBAVCDEC_VPAD_ID_UNSET;
 
     obj->pool_base = memTab[1].base;
     obj->pool_size = memTab[1].size;
@@ -236,6 +237,7 @@ static Int algFree(IALG_Handle handle,
     }
 
     obj->flushing = XDAS_FALSE;
+    obj->picture_id_mode = LIBAVCDEC_VPAD_ID_UNSET;
 
     memTab[0].base = (void *)handle;
     memTab[0].size = sizeof(LIBAVCDEC_VPAD_Obj);
@@ -328,6 +330,7 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
     LIBAVCDEC_VPAD_Obj *obj =
         (LIBAVCDEC_VPAD_Obj *)handle;
     XDAS_Int32 required_output_size;
+    LIBAVCDEC_VPAD_IdMode requested_mode;
     ih264d_video_decode_ip_t ip;
     ih264d_video_decode_op_t op;
     ivd_video_decode_ip_t *native_in =
@@ -389,6 +392,29 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
        outBufs->bufs[0] == NULL ||
        outBufs->bufSizes[0] < required_output_size)
         goto invalid_arguments;
+
+    /*
+     * Select the picture ID protocol after validating all buffers.
+     * Changing protocols requires a successful RESET.
+     */
+    if((UWORD32)inArgs->inputID & LIBAVCDEC_VPAD_PICTURE_ID_TAG)
+    {
+        if(((UWORD32)inArgs->inputID &
+            LIBAVCDEC_VPAD_PICTURE_ID_MASK) == 0)
+            goto invalid_arguments;
+
+        requested_mode = LIBAVCDEC_VPAD_ID_TAGGED;
+    }
+    else
+    {
+        requested_mode = LIBAVCDEC_VPAD_ID_LEGACY;
+    }
+
+    if(obj->picture_id_mode != LIBAVCDEC_VPAD_ID_UNSET &&
+       obj->picture_id_mode != requested_mode)
+        goto invalid_arguments;
+
+    obj->picture_id_mode = requested_mode;
 
     memset(&ip, 0, sizeof(ip));
     memset(&op, 0, sizeof(op));
@@ -533,10 +559,14 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
         display->chromaFormat = XDM_YUV_422ILE;
 
         /*
-         * The displayed picture is copied into the current
-         * caller-owned buffer, regardless of picture reordering.
+         * Tagged mode returns the original logical picture ID.
+         * Legacy mode identifies the current physical output buffer.
+         * Pixels always reside in the current caller-owned buffer.
          */
-        outArgs->outputID[0] = inArgs->inputID;
+        if(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_TAGGED)
+            outArgs->outputID[0] = (XDAS_Int32)native_out->u4_ts;
+        else
+            outArgs->outputID[0] = inArgs->inputID;
     }
 
     /*
@@ -681,7 +711,8 @@ static XDAS_Int32 control(IVIDDEC2_Handle handle,
 
         case XDM_GETVERSION:
         if(status->data.buf == NULL ||
-           status->data.bufSize <= 0)
+           status->data.bufSize <=
+               (XDAS_Int32)(sizeof(LIBAVCDEC_VPAD_PICTURE_ID_CAPABILITY) - 1))
         {
             XDM_SETUNSUPPORTEDPARAM(status->extendedError);
             return XDM_EFAIL;
@@ -690,11 +721,15 @@ static XDAS_Int32 control(IVIDDEC2_Handle handle,
         if(vpad_libavc_get_version(
                &obj->decoder,
                (char *)status->data.buf,
-               (size_t)status->data.bufSize) != 0)
+               (size_t)status->data.bufSize -
+               (sizeof(LIBAVCDEC_VPAD_PICTURE_ID_CAPABILITY) - 1)) != 0)
         {
             XDM_SETUNSUPPORTEDPARAM(status->extendedError);
             return XDM_EFAIL;
         }
+
+        strcat((char *)status->data.buf,
+               LIBAVCDEC_VPAD_PICTURE_ID_CAPABILITY);
 
         XDM_SETACCESSMODE_WRITE(status->data.accessMask);
         return XDM_EOK;
@@ -711,6 +746,7 @@ static XDAS_Int32 control(IVIDDEC2_Handle handle,
         }
 
         obj->flushing = XDAS_FALSE;
+        obj->picture_id_mode = LIBAVCDEC_VPAD_ID_UNSET;
         return XDM_EOK;
 
     case XDM_FLUSH:

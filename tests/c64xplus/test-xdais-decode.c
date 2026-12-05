@@ -34,6 +34,8 @@ static LIBAVCDEC_VPAD_Obj obj
     __attribute__((aligned(VPAD_POOL_ALIGNMENT)));
 static IALG_MemRec memTab[LIBAVCDEC_VPAD_MEMRECS];
 static unsigned int process_calls;
+static int tagged_mode = 1;
+static unsigned int picture_seen[EXPECTED_FRAMES + 1];
 
 #define decoder (obj.decoder)
 #define HANDLE ((IVIDDEC2_Handle)&obj)
@@ -104,7 +106,13 @@ static int decode_call(unsigned char *data,
 
     inArgs.size = sizeof(inArgs);
     inArgs.numBytes = (XDAS_Int32)size;
-    inArgs.inputID = (XDAS_Int32)++process_calls;
+    process_calls++;
+    if(tagged_mode)
+        inArgs.inputID = (XDAS_Int32)(
+            LIBAVCDEC_VPAD_PICTURE_ID_TAG |
+            (flushing ? EXPECTED_FRAMES + process_calls : timestamp));
+    else
+        inArgs.inputID = (XDAS_Int32)process_calls;
     outArgs.size = sizeof(outArgs);
 
     begin = clock();
@@ -189,7 +197,40 @@ static int decode_call(unsigned char *data,
         return flushing ? 1 : 0;
     }
 
-    if(outArgs.outputID[0] != inArgs.inputID ||
+    if(tagged_mode)
+    {
+        if(!((UWORD32)outArgs.outputID[0] &
+             LIBAVCDEC_VPAD_PICTURE_ID_TAG))
+        {
+            puts("Missing displayed picture ID tag");
+            return -1;
+        }
+
+        outArgs.outputID[0] = (XDAS_Int32)(
+            (UWORD32)outArgs.outputID[0] &
+            LIBAVCDEC_VPAD_PICTURE_ID_MASK);
+
+        if(outArgs.outputID[0] <= 0 ||
+           outArgs.outputID[0] > (XDAS_Int32)access_units ||
+           outArgs.outputID[0] > EXPECTED_FRAMES)
+        {
+            puts("Invalid displayed picture ID");
+            return -1;
+        }
+
+        if(picture_seen[outArgs.outputID[0]]++)
+        {
+            puts("Duplicate displayed picture ID");
+            return -1;
+        }
+    }
+    else if(outArgs.outputID[0] != inArgs.inputID)
+    {
+        puts("Invalid legacy output buffer ID");
+        return -1;
+    }
+
+    if(
        display->numBufs != 1 ||
        display->frameWidth != WIDTH ||
        display->frameHeight != HEIGHT ||
@@ -219,9 +260,12 @@ static int decode_call(unsigned char *data,
     if(flushing)
         flushed_frames++;
 
-    if(output_frames <= 10 || flushing)
-        printf("Output frame %u: buffer ID=%ld flush=%d\n",
-               output_frames, (long)inArgs.inputID, flushing);
+    if(tagged_mode)
+        printf("Picture ID: %ld\n",
+               (long)outArgs.outputID[0]);
+    else
+        printf("Legacy buffer ID: %ld\n",
+               (long)outArgs.outputID[0]);
 
     return 0;
 }
@@ -318,6 +362,62 @@ int main(int argc, char **argv)
         goto cleanup;
     }
 
+#ifdef TEST_PENDING_RESET
+    puts("\n=== RESET WITH PENDING PICTURES ===");
+
+    tagged_mode = 1;
+    pos = 0;
+
+    for(access_units = 1; access_units <= 2; access_units++)
+    {
+        end = find_aud(data, size, pos + 4);
+
+        while(pos < end)
+        {
+            result = decode_call(
+                data + pos, end - pos,
+                EXPECTED_FRAMES + 100 + access_units,
+                0, out, &consumed);
+
+            if(result != 0 ||
+               consumed == 0 ||
+               consumed > end - pos ||
+               output_frames != 0)
+            {
+                puts("Unexpected result during pending picture test");
+                goto cleanup;
+            }
+
+            pos += consumed;
+        }
+    }
+
+    if(obj.picture_id_mode != LIBAVCDEC_VPAD_ID_TAGGED)
+    {
+        puts("Tagged mode was not established");
+        goto cleanup;
+    }
+
+    puts("PASS: Two access units submitted without displayed output");
+
+    memset(&controlStatus, 0, sizeof(controlStatus));
+    controlStatus.size = sizeof(controlStatus);
+
+    if(FXNS.control(HANDLE, XDM_RESET, NULL,
+                    &controlStatus) != IVIDDEC2_EOK ||
+       controlStatus.extendedError != 0 ||
+       obj.picture_id_mode != LIBAVCDEC_VPAD_ID_UNSET ||
+       decoder.pool.failed_allocations != 0 ||
+       decoder.pool.invalid_frees != 0 ||
+       vpad_pool_validate(&decoder.pool) != 0)
+    {
+        puts("RESET with pending pictures failed");
+        goto cleanup;
+    }
+
+    puts("PASS: RESET without draining pending pictures");
+#endif
+
     for(pass = 0; pass < DECODE_PASSES; pass++)
     {
         printf("\n=== DECODE PASS %u OF %u ===\n",
@@ -339,10 +439,18 @@ int main(int argc, char **argv)
             puts("PASS: RESET between decode passes");
         }
 
+#ifdef ALTERNATE_ID_MODES
+        tagged_mode = ((pass % 2) == 0);
+#endif
+
+        printf("Picture ID mode: %s\n",
+               tagged_mode ? "TAGGED" : "LEGACY");
+
         output_frames = 0;
         flushed_frames = 0;
         access_units = 0;
         process_calls = 0;
+        memset(picture_seen, 0, sizeof(picture_seen));
         decode_seconds = 0;
 
         pos = 0;

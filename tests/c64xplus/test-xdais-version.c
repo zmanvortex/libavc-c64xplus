@@ -49,6 +49,12 @@ int main(void)
     assert(vpad_libavc_get_version(
         &obj->decoder, reference, sizeof(reference)) == 0);
 
+    assert(strlen(reference) +
+           sizeof(LIBAVCDEC_VPAD_PICTURE_ID_CAPABILITY) <=
+           sizeof(reference));
+
+    strcat(reference, LIBAVCDEC_VPAD_PICTURE_ID_CAPABILITY);
+
     required = strlen(reference) + 1;
     assert(required > 1 && required < sizeof(reference));
 
@@ -73,7 +79,7 @@ int main(void)
     printf("Version: %s\n", buffer);
     printf("Required buffer size: %zu bytes\n", required);
 
-    puts("PASS: XDAIS version matches native version");
+    puts("PASS: XDAIS version matches native version with capability marker");
     puts("PASS: Correct write access mask");
 
     memset(buffer, 0xa5, sizeof(buffer));

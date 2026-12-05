@@ -200,6 +200,40 @@ int main(void)
     inArgs.inputID = -1;
     CHECK("Negative input ID", 1);
 
+    assert(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_UNSET);
+
+    prepare_arguments();
+    inArgs.inputID = LIBAVCDEC_VPAD_PICTURE_ID_TAG;
+    CHECK("Tagged ID with zero logical ID", 1);
+    assert(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_UNSET);
+
+    obj->picture_id_mode = LIBAVCDEC_VPAD_ID_LEGACY;
+
+    prepare_arguments();
+    inArgs.inputID = LIBAVCDEC_VPAD_PICTURE_ID_TAG | 1U;
+    CHECK("Tagged ID rejected in legacy mode", 1);
+    assert(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_LEGACY);
+
+    control(XDM_RESET);
+    assert(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_UNSET);
+
+    obj->picture_id_mode = LIBAVCDEC_VPAD_ID_TAGGED;
+
+    prepare_arguments();
+    CHECK("Legacy ID rejected in tagged mode", 1);
+    assert(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_TAGGED);
+
+    control(XDM_FLUSH);
+    assert(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_TAGGED);
+
+    prepare_arguments();
+    inArgs.numBytes = 0;
+    CHECK("Legacy drain ID rejected in tagged mode", 1);
+    assert(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_TAGGED);
+
+    control(XDM_RESET);
+    assert(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_UNSET);
+
     prepare_arguments();
     inArgs.numBytes = -1;
     CHECK("Negative input byte count", 1);
