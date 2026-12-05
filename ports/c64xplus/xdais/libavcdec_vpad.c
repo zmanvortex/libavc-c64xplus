@@ -467,7 +467,6 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
      * not a decoding failure.
      */
     if(obj->flushing == XDAS_TRUE &&
-       inArgs->numBytes == 0 &&
        result == IV_FAIL &&
        native_out->u4_error_code == 0 &&
        native_out->u4_output_present == 0 &&
@@ -574,8 +573,16 @@ static XDAS_Int32 process(IVIDDEC2_Handle handle,
      * No separate caller-owned decoded picture is available.
      */
     outArgs->decodedBufs.frameType = IVIDEO_NA_FRAME;
-    outArgs->decodedBufs.frameStatus =
-        IVIDEO_FRAME_NOTAVAILABLE;
+
+    /*
+     * Tagged protocol reports whether a new picture was decoded.
+     * Reference pixels remain internal and numBufs remains zero.
+     */
+    if(obj->picture_id_mode == LIBAVCDEC_VPAD_ID_TAGGED &&
+       native_out->u4_frame_decoded_flag)
+        outArgs->decodedBufs.frameStatus = IVIDEO_FRAME_NOERROR;
+    else
+        outArgs->decodedBufs.frameStatus = IVIDEO_FRAME_NOTAVAILABLE;
 
     if(outArgs->outputID[0] != 0)
         return IVIDDEC2_EOK;
