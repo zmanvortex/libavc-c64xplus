@@ -59,7 +59,31 @@ WRAPPER_OBJECTS := $(addprefix $(BUILD)/,$(notdir $(WRAPPER_SOURCES:.c=.obj)))
 OBJECTS := $(addprefix $(BUILD)/,$(notdir $(SOURCES:.c=.obj)))
 OBJECTS += $(WRAPPER_OBJECTS)
 
-.PHONY: all package xdc-package clean
+.DEFAULT_GOAL := all
+
+.PHONY: all package xdc-package replacement-package replacement-server clean
+
+REPLACEMENT_BUILD ?= build-c64xplus-replacement
+REPLACEMENT_CODEC_PACKAGE := $(REPLACEMENT_BUILD)/packages/vpad/codecs/libavcdec
+REPLACEMENT_PACKAGE_LIB := $(REPLACEMENT_CODEC_PACKAGE)/lib/libavcdec.l64P
+
+replacement-package:
+	@test -f "$(REPLACEMENT_CODEC_PACKAGE)/package.xdc" || { echo "Replacement XDC package is missing"; exit 1; }
+	$(MAKE) -f Makefile.c64xplus BUILD="$(REPLACEMENT_BUILD)" all
+	mkdir -p "$(dir $(REPLACEMENT_PACKAGE_LIB))"
+	cmp -s "$(REPLACEMENT_BUILD)/libavcdec.l64P" "$(REPLACEMENT_PACKAGE_LIB)" || cp "$(REPLACEMENT_BUILD)/libavcdec.l64P" "$(REPLACEMENT_PACKAGE_LIB)"
+	cmp "$(REPLACEMENT_BUILD)/libavcdec.l64P" "$(REPLACEMENT_PACKAGE_LIB)"
+	sha256sum "$(REPLACEMENT_BUILD)/libavcdec.l64P" "$(REPLACEMENT_PACKAGE_LIB)"
+
+REPLACEMENT_SERVER := $(REPLACEMENT_BUILD)/packages/vpad/servers/libavc
+REPLACEMENT_XDC_PATH := $(abspath $(REPLACEMENT_BUILD)/packages);$(XDC_PACKAGE_PATH)
+
+replacement-server: replacement-package
+	@test -f "$(REPLACEMENT_SERVER)/package.xdc" || { echo "Replacement DSP server package is missing"; exit 1; }
+	rm -f "$(REPLACEMENT_SERVER)/encodedecodeLibavcCombo.x64P" "$(REPLACEMENT_SERVER)/encodedecodeLibavcComboPlus.x64P"
+	$(XDC_ENV) XDCPATH="$(REPLACEMENT_XDC_PATH)" "$(XDCROOT)/xdc" -P "$(abspath $(REPLACEMENT_SERVER))"
+	sha256sum "$(REPLACEMENT_SERVER)/encodedecodeLibavcCombo.x64P" "$(REPLACEMENT_SERVER)/encodedecodeLibavcComboPlus.x64P"
+
 all: $(LIB)
 
 package: $(PACKAGE_LIB)
